@@ -16,10 +16,11 @@
  * `tommyb3ll/ti-ce-giac`.  It is not the runtime's Giac and not Xcas's
  * `step_infolevel` trace.
  *
- * The plugin is not worker-safe: Giac's context is one object and the step
- * engine writes globals; a Task would call it on its own thread while the
- * window calls it on the main one.  The window asks for steps on demand (a
- * button), so one thread is enough until a lock is added.
+ * The plugin is worker-safe: one Giac context and the engine's globals are
+ * shared, so every call takes a mutex.  Each call also arms a timeout (the
+ * second argument, 20 s by default): the signal sets Giac's own interruption
+ * flags, a stopped call answers `timeout`/an error, and the context is
+ * recreated for the next one.
  */
 #include "bta_plugin.h"
 
@@ -28,6 +29,11 @@
 #include <cctype>
 #include <climits>
 #include <string>
+
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/time.h>
+#endif
 
 #include <giac/giacPCH.h>
 #include "steps.h"
@@ -52,6 +58,99 @@ struct Guard {
     Guard() { pthread_mutex_lock(&g_lock); }
     ~Guard() { pthread_mutex_unlock(&g_lock); }
 };
+
+/* The engine's own interruption: GiAC checks `ctrl_c`/`interrupted` in its
+ * loops and stops with a "Stopped by user interruption" exception.  FlowCE's
+ * host driver arms an interval timer for the same flags; this plugin did not,
+ * so one hard integral could hold the window or a task forever.  The timer is
+ * process-wide and the plugin's mutex makes one call at a time, so the signal
+ * can only land in the call that armed it. */
+#ifndef _WIN32
+static volatile sig_atomic_t g_timeout_hit = 0;
+
+static void timeout_signal(int)
+{
+    g_timeout_hit = 1;
+    /* Only `interrupted`, never `ctrl_c`: GiAC's `control_c` macro throws on
+     * ctrl_c, and this plugin is built with -fno-exceptions like the host
+     * engine.  The step engine's loops test `interrupted` and return undef. */
+    giac::interrupted = true;
+}
+
+static std::string decimal_digits(unsigned long long value);
+
+struct CallTimer {
+    bool armed;
+
+    explicit CallTimer(long milliseconds) : armed(false)
+    {
+        g_timeout_hit = 0;
+        giac::ctrl_c = false;
+        giac::interrupted = false;
+        giac::kbd_interrupted = false;
+        if (milliseconds <= 0)
+            return;
+        signal(SIGALRM, timeout_signal);
+        struct itimerval timer;
+        timer.it_value.tv_sec = milliseconds / 1000;
+        timer.it_value.tv_usec = (milliseconds % 1000) * 1000;
+        timer.it_interval.tv_sec = 0;
+        timer.it_interval.tv_usec = 0;
+        setitimer(ITIMER_REAL, &timer, 0);
+        armed = true;
+    }
+
+    ~CallTimer()
+    {
+        if (armed) {
+            struct itimerval off;
+            off.it_value.tv_sec = 0;
+            off.it_value.tv_usec = 0;
+            off.it_interval.tv_sec = 0;
+            off.it_interval.tv_usec = 0;
+            setitimer(ITIMER_REAL, &off, 0);
+        }
+        giac::ctrl_c = false;
+        giac::interrupted = false;
+        giac::kbd_interrupted = false;
+    }
+
+    bool hit() const { return g_timeout_hit != 0; }
+};
+#else
+struct CallTimer {
+    explicit CallTimer(long) {}
+    bool hit() const { return false; }
+};
+#endif
+
+/* A call's budget: the second argument in milliseconds, 20 s when it is not
+ * given, and 0 or less for none. */
+static long call_timeout(const BtaHost *h, int argc, const BtaValue *argv)
+{
+    if (argc >= 2 && h->kind(h, argv[1]) == BTA_KIND_NUMBER) {
+        double value = h->value(h, argv[1]);
+        if (value >= 0 && value <= 3600000)
+            return (long)value;
+    }
+    return 20000;
+}
+
+/* GiAC's state after an interruption is fragile, as FlowCE's own engine says:
+ * the next call starts from a fresh context rather than from the half-written
+ * one.  The local `gen` values are gone before this runs. */
+static void reset_engine()
+{
+    delete contextptr;
+    contextptr = 0;
+}
+
+static std::string timeout_message(long milliseconds)
+{
+    return "the engine did not finish within " +
+           decimal_digits((unsigned long long)(milliseconds < 0 ? 0 : milliseconds)) +
+           " ms";
+}
 /* steps.cc's sequence names (tiinput_glue.cc sets them on the calculator);
  * empty disables the recurrence-sequence recognition, which this prototype
  * does not use yet. */
@@ -231,11 +330,21 @@ static BtaValue eval_fn(const BtaHost *h, void *, int argc, const BtaValue *argv
         h->fail(h, "Giac.Eval(expression): expected a string");
         return h->undefined(h);
     }
+    long timeout = call_timeout(h, argc, argv);
     const char *text = h->text(h, argv[0]);
     std::string source = exact_decimals(text ? text : "");
+    std::string answer;
+    CallTimer timer(timeout);
     giac::context *ctx = the_context();
     giac::gen g(source.c_str(), ctx);
-    return h->string(h, giac::eval(g, 1, ctx).print(ctx).c_str());
+    answer = giac::eval(g, 1, ctx).print(ctx);
+    if (timer.hit()) {
+        reset_engine();
+        std::string message = "Giac.Eval: " + timeout_message(timeout);
+        h->fail(h, message.c_str());
+        return h->undefined(h);
+    }
+    return h->string(h, answer.c_str());
 }
 
 static BtaValue analyze_fn(const BtaHost *h, void *, int argc, const BtaValue *argv)
@@ -245,17 +354,25 @@ static BtaValue analyze_fn(const BtaHost *h, void *, int argc, const BtaValue *a
         h->fail(h, "Giac.Analyze(expression): expected a string");
         return h->undefined(h);
     }
+    long timeout = call_timeout(h, argc, argv);
     const char *text = h->text(h, argv[0]);
     std::string source = exact_decimals(text ? text : "");
-    giac::context *ctx = the_context();
     std::vector<an_line> lines;
-    const char *error = 0;
+    CallTimer timer(timeout);
+    giac::context *ctx = the_context();
     giac::gen g(source.c_str(), ctx);
-    error = analyze_of(g, lines, ctx);
+    const char *why = analyze_of(g, lines, ctx);
+    std::string error = why ? why : "";
+    if (timer.hit()) {
+        error = timeout_message(timeout);
+        reset_engine();
+        lines.clear();
+    }
 
     BtaValue out = h->object(h);
-    h->set(h, out, "ok", h->boolean(h, error ? 0 : 1));
-    h->set(h, out, "error", h->string(h, error ? error : ""));
+    h->set(h, out, "ok", h->boolean(h, error.empty() ? 1 : 0));
+    h->set(h, out, "error", h->string(h, error.c_str()));
+    h->set(h, out, "timeout", h->boolean(h, timer.hit() ? 1 : 0));
     BtaValue list = h->array(h);
     for (size_t i = 0; i < lines.size(); ++i) {
         const an_line &line = lines[i];
@@ -277,19 +394,32 @@ static BtaValue steps_fn(const BtaHost *h, void *, int argc, const BtaValue *arg
         h->fail(h, "Giac.Steps(expression): expected a string");
         return h->undefined(h);
     }
+    long timeout = call_timeout(h, argc, argv);
     const char *text = h->text(h, argv[0]);
     std::string source = exact_decimals(text ? text : "");
-    giac::context *ctx = the_context();
     std::vector<step_t> steps;
     bool ok = false;
     std::string answer;
+    CallTimer timer(timeout);
+    giac::context *ctx = the_context();
     giac::gen g(source.c_str(), ctx);
     ok = steps_of(g, steps, ctx);
-    answer = giac::eval(g, 1, ctx).print(ctx);
+    if (!timer.hit())
+        answer = giac::eval(g, 1, ctx).print(ctx);
+    std::string error;
+    if (timer.hit()) {
+        error = timeout_message(timeout);
+        reset_engine();
+        steps.clear();
+        answer.clear();
+        ok = false;
+    }
 
     BtaValue out = h->object(h);
     h->set(h, out, "ok", h->boolean(h, ok ? 1 : 0));
     h->set(h, out, "answer", h->string(h, answer.c_str()));
+    h->set(h, out, "error", h->string(h, error.c_str()));
+    h->set(h, out, "timeout", h->boolean(h, timer.hit() ? 1 : 0));
     h->set(h, out, "methods", h->number(h, steps_methods));
     h->set(h, out, "method", h->string(h, steps_method_name ? steps_method_name : ""));
 

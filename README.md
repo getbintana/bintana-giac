@@ -82,11 +82,11 @@ The application rewrites the paper's calculus into GiAC's orders and names in
 BINTANA=/path/to/bintana ./tests/run.sh
 ```
 
-The project links `tests/lib/giac` to the built directory and runs nine
+The project links `tests/lib/giac` to the built directory and runs ten
 checks: an integral's steps, a factorisation, a refusal (a non-elementary
 integral), an implicit derivative, an analysis, two calls in a row, decimal
 sources (a decimal on its own and one in a substitution), the chain and line
-verification, and an evaluation.
+verification, a timeout and the next call after it, and an evaluation.
 
 The console example runs with the same library path:
 
@@ -107,16 +107,25 @@ See [corpus/README.md](corpus/README.md) and [corpus/RESULTS.md](corpus/RESULTS.
 ```js
 Giac.Available              // the plugin was built and loaded
 Giac.Version                // "flowce-steps"
-Giac.Steps("integrate(x*sin(x),x)")
+Giac.Steps("integrate(x*sin(x),x)", 10000)
 // { ok: true, answer: "sin(x)-x*cos(x)",
 //   steps: [{ title: "Integration by parts", formula: "",
 //             math: "integrate(x*sin(x),x)=(-x*cos(x)+integrate(cos(x),x))",
 //             depth: 0 }, ...],
-//   method: "", methods: 0 }
+//   method: "", methods: 0, timeout: false }
 Giac.Eval("2+2")            // "4"
-Giac.Analyze("x^3-3*x")     // { ok, lines: [{kind, text, math, sep}] }
+Giac.Analyze("x^3-3*x")     // { ok, lines: [{kind, text, math, sep}], timeout }
 Giac.Verify("integrate(x^2,x)", steps)   // [] or [{kind, detail}, ...]
 ```
+
+The second argument is a budget in milliseconds (20 s when omitted, 0 for
+none).  A stopped `Steps` answers `timeout: true` with no steps, `Analyze`
+answers `ok: false` and a timeout error, and `Eval` throws.  The timeout is
+**cooperative**: GiAC's loops check the interruption flag and many stop at
+once, but some (an integral's partial fractions, for one) only reach a safe
+point much later.  The application runs the engine in a `Task`, so the window
+stays alive while that happens; a hard deadline needs the engine in a process
+of its own.
 
 `ok: false` with no steps is the engine refusing to explain the answer; the
 answer is still there.  `math` is GiAC syntax; `depth` nests a part worked out

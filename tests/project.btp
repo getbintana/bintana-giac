@@ -4,6 +4,6 @@
   "main": "Main",
   "uses": ["giac"],
   "version": "1.0",
-  "description": "The giac library's own tests: an integral, a factorisation, a refusal, an implicit derivative, an analysis, two calls in a row, decimals, chain verification and an evaluation",
+  "description": "The giac library's own tests: an integral, a factorisation, a refusal, an implicit derivative, an analysis, two calls in a row, decimals, chain verification, a timeout and an evaluation",
   "sources": ["Main.js"]
 }

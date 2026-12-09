@@ -126,6 +126,25 @@ class GiacTest extends Test {
                 "a real chain verifies with Giac.Eval");
     }
 
+    /* The second argument is a budget in milliseconds: a hard chain is
+     * stopped by GiAC's interruption flags and the next call starts from a
+     * fresh context. */
+    testTimeout() {
+        const slow = Giac.Steps("factor(x^1000-1)", 1);
+        this.Check(!slow.ok && slow.timeout, "a hard chain times out");
+        this.Eq(slow.steps.length, 0);
+        const after = Giac.Steps("integrate(x^2,x)");
+        this.Check(after.ok && !after.timeout, "the next chain works");
+        let threw = false;
+        try {
+            Giac.Eval("factor(x^1000-1)", 1);
+        } catch (error) {
+            threw = String(error.message).indexOf("did not finish") >= 0;
+        }
+        this.Check(threw, "Eval reports its timeout as an error");
+        this.Eq(Giac.Eval("2+2"), "4");
+    }
+
     testEval() {
         this.Eq(Giac.Eval("2+2"), "4");
     }
