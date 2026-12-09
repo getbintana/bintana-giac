@@ -1,0 +1,22 @@
+# Known wrong or out of scope for the engine.  Recorded, not counted.
+#
+# dsolve: the -S path does not refuse it; it takes the diff(y,x) inside as a
+# derivative of the variable y and answers d*solve(...)=0.0 (a wrong chain).
+# The paper solves ODEs in OdeSolve, not here, so this is a limitation of the
+# prototype's use of the engine, not a step to show.
+ode	dsolve(diff(y,x)=y,y,x)
+#
+# solve(x^5-x+1=0,x): the chain says "No real solution from this factor" and
+# then the answer is x=-1.1673, a real root.  A wrong chain the engine did not
+# catch; the paper must verify every line before showing it, so this stays out
+# of the coverage count.
+solve	solve(x^5-x+1=0,x)
+#
+# implicitdiff: the step engine takes (eq, independent, dependent); Giac's own
+# takes (eq, dependent, independent).  Called with Giac's order, the engine
+# answers the reciprocal, correctly labelled dx/dy.  The adapter swaps.
+implicitdiff	implicitdiff(x^2+y^2=1,y,x)
+#
+# arctan: the engine reads it as a*r*c*tan, a product.  A translation must
+# write atan (and asin/acos for arcsin/arccos).
+derivative	diff(arctan(y/x),x)

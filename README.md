@@ -18,6 +18,7 @@ lib/giac/
   giac.cpp         the plugin: Steps, Eval and Analyze
 example/           a console project that prints a chain and an analysis
 tests/             the library's own tests
+corpus/            the step corpus, the host oracle and the line/chain checkers
 ```
 
 ## Build
@@ -89,6 +90,14 @@ The console example runs with the same library path:
 ```sh
 BINTANA_LIB_PATH=build/lib ../bintana/build/bintana example
 ```
+
+## Corpus
+
+`corpus/` is the measured coverage behind the engine: a corpus of school and
+university exercises, its runner against FlowCE's host build
+(`hostgiac -S`, not this plugin), and the line and chain checkers with their
+goldens.  It needs the external binary; it is not part of `tests/run.sh`.
+See [corpus/README.md](corpus/README.md) and [corpus/RESULTS.md](corpus/RESULTS.md).
 
 ## API
 
