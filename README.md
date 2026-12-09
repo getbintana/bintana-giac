@@ -7,9 +7,11 @@ native plugin, with a JavaScript API.
 
 It is a **library with a native plugin** in the shape `uses` resolves:
 `giac.so` installs `GiacNative`, and `Giac.js` is the API a project uses.  A
-project names `giac` in `uses`; the runtime loads the plugin before the
-JavaScript half.  Without the `.so` the library still loads and every step
-action says it is unavailable (`Giac.Available` false).
+project names `giac` in `uses`.  The library's manifest defers the native half
+with `"plugin": "lazy"`: `Giac.Available` (or `Giac.Load()`) asks
+`Runtime.LoadPlugin("giac")` to map it, so a program that never shows steps
+never maps the 44 MB engine.  Without the `.so` the library still loads and
+every step action says it is unavailable.
 
 ```
 lib/giac/
