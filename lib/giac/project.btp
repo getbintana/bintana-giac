@@ -1,0 +1,5 @@
+{
+  "name": "giac",
+  "description": "Step-by-step textbook solutions, on FlowCE's step engine over Giac (GPL-3.0-or-later)",
+  "sources": ["Giac.js"]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "io.github.getbintana.Giac.Example",
+  "name": "giac-example",
+  "main": "Main",
+  "uses": ["giac"],
+  "version": "1.0",
+  "description": "Show steps of an integral and the analysis of a function",
+  "sources": ["Main.js"]
+}
