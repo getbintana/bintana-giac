@@ -70,9 +70,9 @@ source directory, no build) starts the application with the step actions
 absent; `LIB_ONLY=1 ./build.sh` makes the same interface under `build/lib`.
 
 `bintana-giac` is the library `bintana-math-papper` uses for **Show steps** and
-**What is this?**; the application rewrites the paper's calculus into GiAC's
-orders and names in `lib/mathpaper/StepSource.js` (that adapter is not part of
-this library).
+**What is this?**, named `giac?` there: the paper starts without this checkout.
+The application rewrites the paper's calculus into GiAC's orders and names in
+`lib/mathpaper/StepSource.js` (that adapter is not part of this library).
 
 ## Test
 
