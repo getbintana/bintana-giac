@@ -5,9 +5,9 @@ of expressions through FlowCE's step engine (the host build, not the plugin)
 and records what the engine answers, so the library and its consumers can be
 built against real output.
 
-It is not part of `tests/run.sh`: it needs the external host binary.  The
-Bintana application ports the same checks (start, end, claim and numeric line)
-into its dialog through `lib/mathpaper/StepSource.js`.
+It is not part of `tests/run.sh`: it needs the external host binary.  `Giac.Verify` in the library ports the same checks (start, end, claim and
+numeric line); the Bintana application calls it from its dialog after
+`lib/mathpaper/StepSource.js` has translated the paper's source.
 
 ## The oracle
 

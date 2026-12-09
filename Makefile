@@ -46,6 +46,8 @@ OBJS := $(patsubst $(T)/giac/%.cc,$(OBJ)/giac/%.o,$(GIAC_SRC)) \
         $(patsubst $(FLOWCE)/src/%.c,$(OBJ)/ui/%.o,$(UI_SRC)) $(OBJ)/plugin.o \
         $(OBJ)/stubs.o $(OBJ)/stubs_ui.o
 
+.PHONY: all lib clean
+
 all: lib $(PLUGIN)
 
 $(PLUGIN): $(OBJS)

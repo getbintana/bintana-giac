@@ -80,10 +80,11 @@ this library).
 BINTANA=/path/to/bintana ./tests/run.sh
 ```
 
-The project links `tests/lib/giac` to the built directory and runs eight
+The project links `tests/lib/giac` to the built directory and runs nine
 checks: an integral's steps, a factorisation, a refusal (a non-elementary
 integral), an implicit derivative, an analysis, two calls in a row, decimal
-sources (a decimal on its own and one in a substitution) and an evaluation.
+sources (a decimal on its own and one in a substitution), the chain and line
+verification, and an evaluation.
 
 The console example runs with the same library path:
 
@@ -112,11 +113,16 @@ Giac.Steps("integrate(x*sin(x),x)")
 //   method: "", methods: 0 }
 Giac.Eval("2+2")            // "4"
 Giac.Analyze("x^3-3*x")     // { ok, lines: [{kind, text, math, sep}] }
+Giac.Verify("integrate(x^2,x)", steps)   // [] or [{kind, detail}, ...]
 ```
 
 `ok: false` with no steps is the engine refusing to explain the answer; the
 answer is still there.  `math` is GiAC syntax; `depth` nests a part worked out
-inside a step.
+inside a step.  `Giac.Verify(input, result)` checks the chain with `Giac.Eval`
+before a caller shows it: the operation it starts from, the last line against
+the answer, a "no real solution" claim against a real root, and each line's
+numeric difference; it answers the problems found, empty when the chain may be
+shown.
 
 ## What it is
 

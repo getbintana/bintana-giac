@@ -62,6 +62,70 @@ class GiacTest extends Test {
         this.Check(r.steps.length > 0, "and its steps");
     }
 
+    /* The chain-level check the dialog uses, with a probe that answers the
+     * few texts the cases ask; the last one uses Giac.Eval itself. */
+    testVerify() {
+        const integral = {
+            ok: true, answer: "1/3*x^3",
+            steps: [
+                { title: "Power rule", math: "integrate(x^2,x)=(1/3*x^3)" },
+                { title: null, math: "integrate(x^2,x)=(1/3*x^3)" }
+            ]
+        };
+        const zero = Giac.Verify("integrate(x^2,x)", integral, () => "0");
+        this.Eq(zero.length, 0, "a chain that reaches its answer is shown");
+        const wrong = Giac.Verify("integrate(x^2,x)", integral, () => "2");
+        this.Eq(wrong.length, 1, "a last line that misses the answer");
+        this.Eq(wrong[0].kind, "wrong-end");
+        const unproved = Giac.Verify("integrate(x^2,x)", integral,
+                                     () => "sqrt(2)");
+        this.Eq(unproved.length, 0, "a value the probe cannot reduce is unproved");
+
+        const quintic = {
+            ok: true, answer: "list[-1.1673]",
+            steps: [{ title: "No real solution from this factor",
+                      math: "x^5-x+1=0" }]
+        };
+        const claim = Giac.Verify("solve(x^5-x+1=0,x)", quintic,
+            (e) => e.indexOf("subst(") >= 0 ? "0.0001" : "");
+        this.Eq(claim.length >= 1, true, "a claim beside a real root");
+        this.Eq(claim[0].kind, "claim-vs-answer");
+
+        const factor = Giac.Verify("factor(x^2-1)", {
+            ok: true, answer: "", steps: [{ title: "Two numbers",
+                                            math: "factor(x^2+1)=..." }]
+        }, () => "");
+        this.Eq(factor.length, 1, "a chain that starts from another argument");
+        this.Eq(factor[0].kind, "wrong-start");
+
+        const refused = Giac.Verify("integrate(x^2,x)",
+            { ok: false, steps: integral.steps, answer: "" }, () => "2");
+        this.Eq(refused.length, 0, "a refused chain is not checked");
+
+        /* A line that is numerically false is refused; a symbolic one the
+         * probe cannot reduce is unproved. */
+        const line = Giac.Verify("2+2", {
+            ok: true, answer: "",
+            steps: [{ title: "", math: "2+2=(5)" }]
+        }, () => "1");
+        this.Eq(line.length, 1, "a false line is a problem");
+        this.Eq(line[0].kind, "wrong-line");
+        const goodLine = Giac.Verify("2+2", {
+            ok: true, answer: "",
+            steps: [{ title: "", math: "2+2=(4)" }]
+        }, () => "0");
+        this.Eq(goodLine.length, 0, "a true line passes");
+        const symbolic = Giac.Verify("2+2", {
+            ok: true, answer: "",
+            steps: [{ title: "", math: "x=x+1" }]
+        }, () => "1");
+        this.Eq(symbolic.length, 0, "a symbolic disagreement is unproved");
+
+        const real = Giac.Steps("integrate(x^2,x)");
+        this.Eq(Giac.Verify("integrate(x^2,x)", real).length, 0,
+                "a real chain verifies with Giac.Eval");
+    }
+
     testEval() {
         this.Eq(Giac.Eval("2+2"), "4");
     }
