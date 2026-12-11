@@ -76,6 +76,7 @@ jobs:
           if make -j4 FLOWCE="$PWD/flowce" T="$PWD/hg/tree-worktree" \
                   BINTANA_INC="$PWD/bintana-include" \
                   PLUGIN=build/lib/giac/giac.dll \
+                  EXTRA_CPPFLAGS="-isystem $PWD/windows/include" \
                   LDFLAGS="-static-libgcc -static-libstdc++" > plugin.log 2>&1; then
             echo "::notice title=giac.dll::built, $(du -h build/lib/giac/giac.dll | cut -f1); imports: $(objdump -p build/lib/giac/giac.dll | grep 'DLL Name' | awk '{print $3}' | tr '\n' ' ')"
           else

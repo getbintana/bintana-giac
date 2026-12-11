@@ -26,6 +26,9 @@ PLUGIN ?= build/lib/giac/giac.so
 # extra link flags: the Windows build links libstdc++ and libgcc statically
 # (`LDFLAGS="-static-libgcc -static-libstdc++"`, PLUGIN=.../giac.dll)
 LDFLAGS ?=
+# extra preprocessor flags: the Windows build adds -isystem windows/include,
+# which supplies the glibc header MinGW lacks (alloca.h)
+EXTRA_CPPFLAGS ?=
 
 DEFS := -DHOSTGIAC -DHOSTGIAC_TT -DTICE -DFLOWCE -DHAVE_CONFIG_H -DXLIGHT \
         -DCOMPILE_FOR_STABILITY -DMP_16BIT -DWITH_LAPLACE -DWITH_DESOLVE \
@@ -34,8 +37,8 @@ CXXFLAGS := -std=c++14 -nostdinc++ -fno-exceptions -fno-rtti \
             -fno-threadsafe-statics -fno-sized-deallocation -D_GNU_SOURCE \
             -O1 -g -fPIC $(DEFS) \
             -I$(T) -I$(T)/src -I$(T)/ustl -I$(FLOWCE)/src -I$(FLOWCE)/src/tommath -I$(BINTANA_INC) \
-            -isystem $(HG)/include -w
-CFLAGS := -O1 -g -fPIC -DMP_16BIT -I$(FLOWCE)/src/tommath -w
+            -isystem $(HG)/include $(EXTRA_CPPFLAGS) -w
+CFLAGS := -O1 -g -fPIC -DMP_16BIT -I$(FLOWCE)/src/tommath $(EXTRA_CPPFLAGS) -w
 
 GIAC_SRC := $(wildcard $(T)/giac/*.cc)
 USTL_SRC := $(wildcard $(T)/ustlsrc/*.cc)
@@ -72,7 +75,7 @@ $(OBJ)/ustl/%.o: $(T)/ustlsrc/%.cc
 
 $(OBJ)/ui/%.o: $(FLOWCE)/src/%.c
 	@mkdir -p $(dir $@)
-	gcc -O1 -g -fPIC -isystem $(HG)/include -I$(T)/src -w -c $< -o $@
+	gcc -O1 -g -fPIC -isystem $(HG)/include $(EXTRA_CPPFLAGS) -I$(T)/src -w -c $< -o $@
 
 $(OBJ)/tommath/%.o: $(FLOWCE)/src/tommath/%.c
 	@mkdir -p $(dir $@)
