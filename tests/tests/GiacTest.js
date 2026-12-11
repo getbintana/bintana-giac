@@ -52,8 +52,8 @@ class GiacTest extends Test {
         this.Check(first.ok && second.ok, "two calls in a row");
     }
 
-    /* The host build dies on a decimal literal in its input; the plugin
-     * writes the decimal as its exact fraction first. */
+    /* giac-flow reads a decimal literal as the exact fraction it names, so
+     * a chain from a decimal source is exact. */
     testDecimals() {
         this.Eq(Giac.Eval("2.5+2.5"), "5");
         this.Eq(Giac.Eval("subst(x^2,x,0.5)"), "1/4");
@@ -126,18 +126,18 @@ class GiacTest extends Test {
                 "a real chain verifies with Giac.Eval");
     }
 
-    /* The second argument is a budget in milliseconds: a hard chain is
-     * stopped by GiAC's interruption flags and the next call starts from a
-     * fresh context. */
+    /* The second argument is a budget in milliseconds: a long computation
+     * (factoring 2^199-1 takes seconds) is stopped by Giac's interruption
+     * flags and the next call starts from a fresh context. */
     testTimeout() {
-        const slow = Giac.Steps("factor(x^1000-1)", 1);
-        this.Check(!slow.ok && slow.timeout, "a hard chain times out");
+        const slow = Giac.Steps("ifactor(2^199-1)", 50);
+        this.Check(!slow.ok && slow.timeout, "a long chain times out");
         this.Eq(slow.steps.length, 0);
         const after = Giac.Steps("integrate(x^2,x)");
         this.Check(after.ok && !after.timeout, "the next chain works");
         let threw = false;
         try {
-            Giac.Eval("factor(x^1000-1)", 1);
+            Giac.Eval("ifactor(2^199-1)", 50);
         } catch (error) {
             threw = String(error.message).indexOf("did not finish") >= 0;
         }

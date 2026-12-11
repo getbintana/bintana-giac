@@ -1,10 +1,11 @@
 # Does the giac library build and run on Windows?
 #
 # The plugin is built with MSYS2's UCRT64 toolchain, the one the Bintana
-# runtime for Windows is built with, from the same sources as the Linux build:
-# FlowCE at the pinned commit, the tree its tools/hostgiac/build.sh prepares
-# (pinned Giac, uSTL, host.patch) and lib/giac/giac.cpp.  The library's own
-# tests then run on a published Windows runtime.
+# runtime for Windows is built with: giac-flow (vendor/giac-flow, with its
+# Giac) and lib/giac/giac.cpp, GMP and MPFR linked in (the runtime carries
+# GMP's DLL, not MPFR's).  The library's own tests then run on a published
+# Windows runtime.  giac-flow's own CI builds and tests the engine on Linux,
+# macOS and Windows.
 #
 # What each step found is also written as an annotation, so the run can be
 # read without signing in.
@@ -22,63 +23,26 @@ jobs:
       run:
         shell: msys2 {0}
     env:
-      FLOWCE_REPO: https://github.com/tommyb3ll/FlowCE.git
-      FLOWCE_REF: aa2c5cb44369265b7aceb727fbdf2ffb75d5c1cc
       # A published runtime: its zip, and the plugin header of the same tag.
       BINTANA_REF: v0.4.2
       BINTANA_ZIP: https://github.com/getbintana/bintana/releases/download/v0.4.2/bintana-0.4.2-windows-x86_64.zip
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
           update: true
           install: >-
-            git
-            make
-            patch
-            diffutils
-            findutils
             curl
             unzip
             mingw-w64-ucrt-x86_64-gcc
-
-      - name: FlowCE and its Giac at the pinned commit
-        run: |
-          git clone --quiet --filter=blob:none "$FLOWCE_REPO" flowce
-          git -C flowce checkout --quiet "$FLOWCE_REF"
-          git -C flowce submodule update --init --quiet src/giac
-          echo "::notice title=FlowCE::$(git -C flowce rev-parse --short HEAD), giac $(git -C flowce/src/giac rev-parse --short HEAD), $(g++ --version | head -1)"
-
-      - name: The prepared tree, with the Windows patch
-        run: |
-          # build.sh prepares the tree and then builds its own driver; the
-          # driver is built again below, on the patched tree, so its result
-          # here does not count.  Running build.sh again would undo the patch.
-          export HG_BUILD="$PWD/hg"
-          SAN= JOBS=4 bash flowce/tools/hostgiac/build.sh worktree > tree.log 2>&1 || true
-          test -d "$HG_BUILD/tree-worktree/giac" || { tail -n 40 tree.log; echo "::error title=tree::build.sh did not prepare the tree"; exit 1; }
-          patch -p1 -d "$HG_BUILD/tree-worktree" < windows/tree.patch
-          echo "::notice title=tree::prepared, windows/tree.patch applied"
-
-      - name: FlowCE's host driver, on the patched tree
-        run: |
-          # A second way to see Giac evaluate on Windows, apart from the
-          # runtime.  The driver uses setitimer and SIGALRM, so a failure here
-          # is reported and does not stop the plugin's build.  FlowCE's
-          # Makefile takes no extra flags: windows/include (alloca.h) reaches
-          # its compiles through the compiler's own CPATH.
-          export CPATH="$(cygpath -m "$PWD/windows/include")"
-          HG="$PWD/flowce/tools/hostgiac"
-          if make -k -s -j4 -f "$HG/Makefile" SAN= T="$PWD/hg/tree-worktree" \
-                  OBJ="$PWD/hg/obj-worktree" EXE="$PWD/hg/bin/hostgiac.exe" > hostgiac.log 2>&1; then
-            out=$(hg/bin/hostgiac.exe -p -e "200/3-66" -e "factor(x^2-5*x+6)" -e "integrate(x*sin(x),x)" 2>&1 | tr '\n' ' ' | cut -c1-600)
-            echo "::notice title=hostgiac driver::built; $out"
-          else
-            echo "::warning title=hostgiac driver::did not build: $(grep -E 'error:|undefined reference' hostgiac.log | sed -E 's/^.*tree-worktree\///' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
-          fi
-          tail -n 30 hostgiac.log
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-gmp
+            mingw-w64-ucrt-x86_64-mpfr
 
       - name: bta_plugin.h of the runtime
         run: |
@@ -88,17 +52,15 @@ jobs:
 
       - name: The plugin, giac.dll
         run: |
-          if make -k -j4 FLOWCE="$PWD/flowce" T="$PWD/hg/tree-worktree" \
-                  BINTANA_INC="$PWD/bintana-include" \
-                  PLUGIN=build/lib/giac/giac.dll \
-                  EXTRA_CPPFLAGS="-isystem $PWD/windows/include" \
-                  LDFLAGS="-static-libgcc -static-libstdc++" > plugin.log 2>&1; then
-            echo "::notice title=giac.dll::built, $(du -h build/lib/giac/giac.dll | cut -f1); imports: $(objdump -p build/lib/giac/giac.dll | grep 'DLL Name' | awk '{print $3}' | tr '\n' ' ')"
-          else
-            echo "::error title=giac.dll::did not build: $(grep -E 'error:|undefined reference' plugin.log | sed -E 's/^.*tree-worktree\///' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
+          start=$(date +%s)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+                -DBINTANA_INC="$PWD/bintana-include" -DGIAC_FLOW_STATIC_DEPS=ON > plugin.log 2>&1 &&
+          cmake --build build -- -k 0 >> plugin.log 2>&1 || {
+            echo "::error title=giac.dll::did not build: $(tr -d '\r' < plugin.log | grep -E 'error:|undefined reference|CMake Error' | sed -E 's|^.*/vendor/giac/src/giac/||' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
             tail -n 60 plugin.log
             exit 1
-          fi
+          }
+          echo "::notice title=giac.dll::built in $(( $(date +%s) - start )) s, $(du -h build/lib/giac/giac.dll | cut -f1), giac-flow $(git -C vendor/giac-flow rev-parse --short HEAD); imports: $(objdump -p build/lib/giac/giac.dll | grep 'DLL Name' | awk '{print $3}' | grep -v '^api-ms-win' | tr '\n' ' ')"
 
       - name: The runtime
         run: |
@@ -122,17 +84,6 @@ jobs:
           else
             echo "::warning title=check::$(tr -d '\r' < check.log | tail -n 6 | tr '\n' ' ' | cut -c1-800)"
           fi
-          # windows/probe: one engine call per process, timed, with the
-          # timer's own events (BINTANA_GIAC_TRACE), so a hang names its call.
-          mkdir -p windows/probe/lib
-          cp -r build/lib/giac windows/probe/lib/giac
-          for call in "eval" "factor" "steps-timeout 1" "steps-timeout 30" \
-                      "eval-timeout 1" "eval-timeout 30" "eval-budget"; do
-            log="probe-${call// /-}.log"
-            rc=0
-            BINTANA_GIAC_TRACE=1 timeout 60 "$B" windows/probe $call > "$log" 2>&1 || rc=$?
-            echo "::notice title=probe $call::exit $rc: $(tr -d '\r' < "$log" | grep -vE 'GLib|^$' | tr '\n' ' ' | cut -c1-700)"
-          done
           # One test at a time, each bounded: a crash or a hang names its test.
           # testVerify needs a runtime that reads a regular-expression literal
           # as a Regex pattern (bintana 49dcbea, after v0.4.2): on v0.4.2 its
@@ -168,10 +119,7 @@ jobs:
         with:
           name: logs
           path: |
-            tree.log
-            hostgiac.log
             plugin.log
             check.log
-            probe-*.log
             test-*.log
           if-no-files-found: ignore

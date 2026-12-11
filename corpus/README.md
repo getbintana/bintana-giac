@@ -9,6 +9,15 @@ It is not part of `tests/run.sh`: it needs the external host binary.  `Giac.Veri
 numeric line); the Bintana application calls it from its dialog after
 `lib/mathpaper/StepSource.js` has translated the paper's source.
 
+## The engine it runs
+
+The library's engine is now giac-flow (FlowCE's step engine ported to the
+desktop Giac).  Its `build/giac-steps -S -e EXPR` prints the same format as
+FlowCE's `hostgiac -S`, so the runner takes either: `STEPS_BIN=/path/to/giac-flow/build/giac-steps`.
+On the 195 problems of the corpus the two agree except for spacing, `√`
+against `sqrt` and a few textual differences; the checkers find no wrong
+line in either.  What follows describes the first oracle, FlowCE's host build.
+
 ## The oracle
 
 [FlowCE](https://github.com/tommyb3ll/FlowCE) (GPL-3.0) has a step engine on

@@ -4,4 +4,3 @@ example/lib/
 *.so
 *.dylib
 *.dll
-windows/probe/lib/

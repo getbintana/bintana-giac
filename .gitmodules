@@ -1,0 +1,3 @@
+[submodule "vendor/giac-flow"]
+	path = vendor/giac-flow
+	url = https://github.com/getbintana/giac-flow.git

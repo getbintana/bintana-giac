@@ -1,92 +1,57 @@
 # Giac for Bintana
 
 Textbook step-by-step solutions for the [Bintana](https://github.com/getbintana/bintana)
-runtime: [FlowCE](https://github.com/tommyb3ll/FlowCE)'s step engine
-(`src/steps.cc`) and the pinned Giac (`tommyb3ll/ti-ce-giac`) compiled as one
-native plugin, with a JavaScript API.
+runtime: [giac-flow](https://github.com/getbintana/giac-flow) -- Giac and
+[FlowCE](https://github.com/tommyb3ll/FlowCE)'s step engine behind a C API --
+compiled as one native plugin, with a JavaScript API.
 
 It is a **library with a native plugin** in the shape `uses` resolves:
 `giac.so` installs `GiacNative`, and `Giac.js` is the API a project uses.  A
 project names `giac` in `uses`.  The library's manifest defers the native half
 with `"plugin": "lazy"`: `Giac.Available` (or `Giac.Load()`) asks
 `Runtime.LoadPlugin("giac")` to map it, so a program that never shows steps
-never maps the 44 MB engine.  Without the `.so` the library still loads and
-every step action says it is unavailable.
+never maps the engine.  Without the `.so` the library still loads and every
+step action says it is unavailable.
 
 ```
 lib/giac/
   project.btp      the library manifest
-  Giac.js          the API: Giac.Steps, .Eval, .Analyze and .Available
-  giac.cpp         the plugin: Steps, Eval and Analyze
+  Giac.js          the API: Giac.Steps, .Eval, .Analyze, .Verify and .Available
+  giac.cpp         the plugin: GiacNative.Call(request) over giac-flow's gf_call
+vendor/giac-flow/  the engine (a submodule, with Giac as its own submodule)
 example/           a console project that prints a chain and an analysis
 tests/             the library's own tests
-corpus/            the step corpus, the host oracle and the line/chain checkers
+corpus/            the step corpus and the line/chain checkers
 ```
 
 ## Build
 
-The native half needs:
-
-- a **FlowCE** checkout with `src/giac` at the pinned commit, and
-- the tree its host build prepares (pinned Giac, uSTL, `host.patch`):
-
 ```sh
-cd /path/to/FlowCE
-SAN= bash tools/hostgiac/build.sh worktree     # ~/hostgiac/tree-worktree
+git submodule update --init --recursive      # giac-flow and its Giac
+BINTANA_INC=/path/to/bintana/runtime/include ./build.sh
 ```
 
-- `bta_plugin.h` from the runtime (`pkg-config --cflags bintana`, or the
-  runtime's `runtime/include`).
-
-```sh
-FLOWCE=/path/to/FlowCE \
-T=/path/to/hostgiac/tree-worktree \
-BINTANA_INC=/path/to/bintana/runtime/include \
-./build.sh
-```
-
-What comes out is `build/lib/giac/` -- a library directory with `giac.so`,
-`Giac.js` and `project.btp`, about 40 MB with `-g`.  The build compiles the
-pinned Giac, uSTL, tommath, `steps.cc`, `answer.cc`, `kdisplay.cc` (the step
-engine uses its `has_radical`/`ispnt`) and the UI C files as `-fPIC`.
-
-### Windows
-
-`.github/workflows/windows.yml` builds `giac.dll` with MSYS2's UCRT64
-toolchain (the one the runtime for Windows is built with) and runs the
-library's tests on a published Windows runtime.  The build is the Linux one
-with three additions:
-
-- `windows/tree.patch`, applied to the prepared tree: Windows x64 is LLP64
-  (`long` is 4 bytes) and FlowCE's `host.patch` gives uSTL the x86-64 Linux
-  sizes, so the patch gives it LLP64 sizes under `_WIN64`; it also settles two
-  overloads and one pointer cast that LLP64 makes ambiguous or narrowing; and
-  it gives Giac's random numbers the 23 bits TICE's `RAND_MAX` promises, which
-  MinGW's 15-bit `rand()` does not (without it Cantor-Zassenhaus never ends:
-  `factor(x^12-1)` hung);
-- `windows/include/alloca.h`, since MinGW declares `alloca` in `malloc.h`
-  (`EXTRA_CPPFLAGS="-isystem windows/include"`);
-- `LDFLAGS="-static-libgcc -static-libstdc++"` and `PLUGIN=.../giac.dll`.
-
-`windows/probe` is a console project that makes one engine call per run and
-times it (`eval`, `factor`, `steps-timeout <ms>`, `eval-timeout <ms>`,
-`steps-after`, `eval-budget`); the workflow runs each in a process of its own,
-so a hang names its call.  On Windows, `BINTANA_GIAC_TRACE=1` makes the
-watchdog write to stderr when it is armed, when it raises the flag and how the
-call ended.
-
-The interruption has one known weak spot, on both systems: a flag raised
-before factoring reaches `cyclotomic` turns each arithmetic step of its
-polynomial division into an error value, and that loop does not test the
-flag, so `Giac.Eval("factor(x^1000-1)", 1)` may take seconds rather than
-milliseconds.  A hard deadline needs the engine in a process of its own.
+It needs CMake 3.24, a C++17 compiler, GMP and MPFR, and `bta_plugin.h` from
+the runtime: `BINTANA_INC`, `pkg-config --cflags bintana`, or a sibling
+`../bintana` checkout, in that order.  What comes out is `build/lib/giac/`, a
+library directory with `giac.so`, `Giac.js` and `project.btp`.  Extra
+arguments go to CMake: `./build.sh -DGIAC_FLOW_STATIC_DEPS=ON` links GMP and
+MPFR into the plugin.
 
 The JavaScript half alone is enough for an application to start with the step
-actions absent; it needs no FlowCE:
+actions absent; nothing is compiled:
 
 ```sh
 LIB_ONLY=1 ./build.sh          # only build/lib/giac/project.btp and Giac.js
 ```
+
+### Windows
+
+`.github/workflows/windows.yml` builds `giac.dll` with MSYS2's UCRT64
+toolchain (the one the runtime for Windows is built with), GMP and MPFR linked
+in (the runtime carries GMP's DLL, not MPFR's), and runs the library's tests on
+a published Windows runtime.  It needs nothing the Linux build does not.
+giac-flow's own CI builds and tests the engine on Linux, macOS and Windows.
 
 ## Use it from a project
 
@@ -128,39 +93,41 @@ BINTANA_LIB_PATH=build/lib ../bintana/build/bintana example
 ## Corpus
 
 `corpus/` is the measured coverage behind the engine: a corpus of school and
-university exercises, its runner against FlowCE's host build
-(`hostgiac -S`, not this plugin), and the line and chain checkers with their
-goldens.  It needs the external binary; it is not part of `tests/run.sh`.
-See [corpus/README.md](corpus/README.md) and [corpus/RESULTS.md](corpus/RESULTS.md).
+university exercises, its runner, and the line and chain checkers with their
+goldens.  The runner reads `giac-steps -S` (giac-flow's `build/giac-steps`;
+FlowCE's `hostgiac -S` writes the same format); it is not part of
+`tests/run.sh`.  See [corpus/README.md](corpus/README.md) and
+[corpus/RESULTS.md](corpus/RESULTS.md).
 
 ## API
 
 ```js
 Giac.Available              // the plugin was built and loaded
-Giac.Version                // "flowce-steps"
+Giac.Version                // "giac-flow 0.1.0, Giac 1176b28"
 Giac.Steps("integrate(x*sin(x),x)", 10000)
-// { ok: true, answer: "sin(x)-x*cos(x)",
+// { ok: true, answer: "-x*cos(x)+sin(x)",
 //   steps: [{ title: "Integration by parts", formula: "",
 //             math: "integrate(x*sin(x),x)=(-x*cos(x)+integrate(cos(x),x))",
 //             depth: 0 }, ...],
-//   method: "", methods: 0, timeout: false }
+//   method: "", methods: 0, error: "", timeout: false, ms: 3 }
 Giac.Eval("2+2")            // "4"
-Giac.Analyze("x^3-3*x")     // { ok, lines: [{kind, text, math, sep}], timeout }
+Giac.Analyze("x^3-3*x")     // { ok, lines: [{kind, text, math, sep}], error, timeout }
 Giac.Verify("integrate(x^2,x)", steps)   // [] or [{kind, detail}, ...]
 ```
 
-The second argument is a budget in milliseconds (20 s when omitted, 0 for
-none).  A stopped `Steps` answers `timeout: true` with no steps, `Analyze`
-answers `ok: false` and a timeout error, and `Eval` throws.  The timeout is
-**cooperative**: GiAC's loops check the interruption flag and many stop at
-once, but some (an integral's partial fractions, for one) only reach a safe
-point much later.  On Linux an interval timer (`SIGALRM`) raises the flag; on
-Windows, which has neither, a watchdog thread waiting on a condition does.  The
-application runs the engine in a `Task`, so the window stays alive while that
-happens; a hard deadline needs the engine in a process of its own.
+`Steps`, `Analyze` and `Eval` build a giac-flow request and read its answer
+(`GiacNative.Call` takes and gives JSON text); giac-flow's README describes
+the requests.  The second argument is a budget in milliseconds (20 s when
+omitted, 0 for none).  A stopped `Steps` answers `timeout: true` with no
+steps, `Analyze` answers `ok: false` and a timeout error, and `Eval` throws.
+The timeout raises Giac's interruption flags from a watchdog thread; the
+desktop Giac throws out of the computation, and the next call starts from a
+fresh context.  The application runs the engine in a `Task`, so the window
+stays alive meanwhile; giac-flow's `giac-flow-server` is the engine in a
+process of its own, for a caller that needs a hard deadline.
 
 `ok: false` with no steps is the engine refusing to explain the answer; the
-answer is still there.  `math` is GiAC syntax; `depth` nests a part worked out
+answer is still there.  `math` is Giac syntax; `depth` nests a part worked out
 inside a step.  `Giac.Verify(input, result)` checks the chain with `Giac.Eval`
 before a caller shows it: the operation it starts from, the last line against
 the answer, a "no real solution" claim against a real root, and each line's
@@ -169,33 +136,30 @@ shown.
 
 ## What it is
 
-- **Worker-safe, with a lock.** Giac's context is one object and `steps.cc`
-  writes globals; every call takes a `pthread_mutex_t` (winpthreads on
-  Windows), and the plugin declares `BTA_PLUGIN_WORKER_SAFE` so a `Task` can
-  call it too.
-- **Decimals as exact fractions.** The host build segfaults on a decimal
-  literal in its input (`Giac.Eval("2.5+2.5")` killed the process); every
-  entry point rewrites each decimal as the fraction it names before GiAC
-  parses it (`0.5` is `(1/2)`, `1e-3` is `(1/1000)`), so the arithmetic is
-  exact where it used to be decimal.
-- **No units.** The host build trades them away; the application carries a
-  literal unit as a constant factor or refuses it.
-- **GiAC's argument orders.**  The plugin passes an expression to the engine
-  as GiAC writes it: the paper's `integrate(f, a, b, x)`, `limit(f, a, x)`
+- **Only mathematics.**  giac-flow parses an expression and refuses any
+  function not on its list before evaluating: Giac's file and system commands
+  (`read`, `write`, `system`), what parses a string at run time and
+  assignment.
+- **Worker-safe.**  One giac-flow session serves the process; `gf_call`
+  serializes the calls, and the plugin declares `BTA_PLUGIN_WORKER_SAFE` so a
+  `Task` can call it too.
+- **Decimals as exact fractions.**  giac-flow reads `0.5` as `1/2` and `9.81`
+  as `981/100`, so a chain from a decimal source is exact.
+- **No units.**  The application carries a literal unit as a constant factor
+  or refuses it.
+- **Giac's argument orders.**  The plugin passes an expression to the engine
+  as Giac writes it: the paper's `integrate(f, a, b, x)`, `limit(f, a, x)`
   and `sum(f, a, b, n)` are `integrate(f, x, a, b)`, `limit(f, x, a)` and
   `sum(f, x, a, b)` here, and `diff(f, x, n, a)` at a point is
   `subst(diff(f, x, n), x, a)`.  The application's adapter does the rewriting;
-  a caller outside it must write GiAC's order.
-- **`arctan`/`arctg`** must become `atan` (and `arcsin`/`arccos` their `a`
-  forms); the engine reads `arctan` as `a*r*c*tan` and answers a confident
-  wrong derivative.  The adapter renames them; π and ∞ are `pi` and
-  `infinity`.
+  a caller outside it must write Giac's order.
 - **`implicitdiff` order**: the engine takes `(eq, independent, dependent)`,
   the reverse of Giac's own `(eq, dependent, independent)`; called Giac's way
-  it answers the reciprocal, labelled `dx/dy`.  The adapter swaps.
+  it answers the reciprocal.  The adapter swaps.
 
 ## License
 
-**GPL-3.0-or-later**, because it links FlowCE's `steps.cc` and Giac.  The
+**GPL-3.0-or-later**, because it links giac-flow (FlowCE's step engine and
+Giac).  The
 Bintana application that uses it is GPL-2.0-or-later, so the combined work is
 GPL-3 when this library is distributed with it.  See [LICENSE](LICENSE).
