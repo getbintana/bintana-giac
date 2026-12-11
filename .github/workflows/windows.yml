@@ -57,6 +57,9 @@ jobs:
           # (hostgiac.exe); the driver uses setitimer and SIGALRM, so a failure
           # there is reported and does not stop the plugin's build.
           export HG_BUILD="$PWD/hg"
+          # FlowCE's Makefile takes no extra flags: windows/include (alloca.h)
+          # reaches its compiles through the compiler's own CPATH.
+          export CPATH="$(cygpath -m "$PWD/windows/include")"
           if SAN= JOBS=4 bash flowce/tools/hostgiac/build.sh worktree > hostgiac.log 2>&1; then
             echo "::notice title=hostgiac driver::built"
           else
