@@ -36,6 +36,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
+            git
             curl
             unzip
             mingw-w64-ucrt-x86_64-gcc
@@ -52,8 +53,9 @@ jobs:
 
       - name: The plugin, giacflow.dll
         run: |
-          # MSYS2's git sees the checkout as another user's and answers
-          # nothing; the versions (giac-flow's and Giac's commits) come from it
+          # the versions (giac-flow's and Giac's commits) come from MSYS2's
+          # git, which takes a checkout made by the runner's git for another
+          # user's
           git config --global --add safe.directory '*'
           start=$(date +%s)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
