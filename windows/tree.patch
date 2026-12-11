@@ -9,6 +9,13 @@ wrappers call a fstream::ioctl/fcntl this build never defines.  kusual.cc
 prints a vector's address as an unsigned long, which C++ refuses for a
 64-bit pointer on LLP64; it goes through uintptr_t.
 
+TICE's first.h sets RAND_MAX to 2^23-1, and Giac scales std::rand() by it.
+glibc's rand() has 31 bits, MinGW's 15: on Windows nrandom always drew 0
+modulo a small prime, and Cantor-Zassenhaus looped forever looking for a
+non-zero leading coefficient (factor(x^12-1) never ended).  std_rand and
+giac_rand build 23 bits from two calls, and ksolve's two direct rand()
+calls go through std_rand.
+
   patch -p1 -d <tree> < windows/tree.patch
 
 SPDX-License-Identifier: GPL-3.0-or-later
@@ -67,3 +74,46 @@ diff -ru a/ustl/fstream.h b/ustl/fstream.h
  #endif
      return os;
    }
+--- a/giac/kglobal.cc
++++ b/giac/kglobal.cc
+@@ -1255,6 +1255,9 @@
+     r = (1664525ULL*r+1013904223UL)%(1UL<<31);
+     dbg_printf("rand %f\n",double(r));
+     return r>>8;
++#elif defined _WIN32 // MinGW's rand() has 15 bits; TICE's RAND_MAX is 2^23-1
++    unsigned r=((unsigned)std::rand()<<15) | (unsigned)std::rand();
++    return r & 0x7fffff;
+ #else
+     unsigned r=std::rand();
+     //dbg_printf("rand %i\n",r);
+@@ -1265,7 +1268,9 @@
+ #ifdef TICE
+   int giac_rand(GIAC_CONTEXT){
+     unsigned r=std::rand();
+-#ifdef HOSTGIAC
++#ifdef _WIN32 // MinGW's rand() has 15 bits; TICE's RAND_MAX is 2^23-1
++    r = ((r<<15) | (unsigned)std::rand()) & 0x7fffff;
++#elif defined HOSTGIAC
+     r &= 0x7fffff;
+ #endif
+     //dbg_printf("rand %i\n",r);
+--- a/giac/ksolve.cc
++++ b/giac/ksolve.cc
+@@ -3784,7 +3784,7 @@
+       //on prend un d�part au hasard (a=x0=un _DOUBLE_)
+       // a=gen(2.0);
+       if (guess_first)
+-	a=j*4*(rand()/(RAND_MAX+1.0)-0.5);
++	a=j*4*(std_rand()/(RAND_MAX+1.0)-0.5);
+       else {
+ 	a=guess;
+ 	guess_first=true;
+@@ -3794,7 +3794,7 @@
+       e=newtona(f, x, a,niter1,niter2,eps1,eps2,prefact1,prefact2,b);
+       if (b==1) return e;
+       gen c;
+-      c=j*4*(rand()/(RAND_MAX+1.0)-0.5);
++      c=j*4*(std_rand()/(RAND_MAX+1.0)-0.5);
+       // COUT<<j<<"j"<<c<<"\n";
+       // g=x-gen(0.5)*rdiv(f,derive(f,x));
+       gen ao(gen(0.0),c);
