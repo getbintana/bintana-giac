@@ -111,7 +111,17 @@ jobs:
           mkdir -p tests/lib
           cp -r build/lib/giac tests/lib/giac
           B="$PWD/runtime/bin/bintana.exe"
-          "$B" check tests || echo "::warning title=check::bintana check reported problems"
+          # MSYS2's profile exports XDG_DATA_DIRS and XDG_CONFIG_DIRS with its
+          # own directories, and GLib then looks for the GSettings schemas
+          # there instead of beside the runtime ("No GSettings schemas are
+          # installed").  A Windows user starts the runtime without them.
+          unset XDG_DATA_DIRS XDG_CONFIG_DIRS
+          export GSETTINGS_SCHEMA_DIR="$(cygpath -w "$PWD/runtime/share/glib-2.0/schemas")"
+          if "$B" check tests > check.log 2>&1; then
+            echo "::notice title=check::bintana check passed"
+          else
+            echo "::warning title=check::$(tr -d '\r' < check.log | tail -n 6 | tr '\n' ' ' | cut -c1-800)"
+          fi
           # One test at a time, each bounded: a crash or a hang names its test.
           failed=""
           for t in testIntegral testFactor testRefusal testImplicitDiff testAnalyze \
@@ -120,7 +130,7 @@ jobs:
               echo "ok    $t"
             else
               echo "FAIL  $t (exit $?)"; failed="$failed $t"
-              echo "::error title=$t::$(tail -n 6 "test-$t.log" | tr '\n' ' ' | cut -c1-800)"
+              echo "::error title=$t::$(tr -d '\r' < "test-$t.log" | tail -n 8 | tr '\n' ' ' | cut -c1-900)"
               tail -n 20 "test-$t.log"
             fi
           done
@@ -139,5 +149,6 @@ jobs:
             tree.log
             hostgiac.log
             plugin.log
+            check.log
             test-*.log
           if-no-files-found: ignore
