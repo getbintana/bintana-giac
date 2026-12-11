@@ -1,4 +1,4 @@
-# Giac for Bintana
+# giac-flow for Bintana
 
 Textbook step-by-step solutions for the [Bintana](https://github.com/getbintana/bintana)
 runtime: [giac-flow](https://github.com/getbintana/giac-flow) -- Giac and
@@ -6,18 +6,18 @@ runtime: [giac-flow](https://github.com/getbintana/giac-flow) -- Giac and
 compiled as one native plugin, with a JavaScript API.
 
 It is a **library with a native plugin** in the shape `uses` resolves:
-`giac.so` installs `GiacNative`, and `Giac.js` is the API a project uses.  A
-project names `giac` in `uses`.  The library's manifest defers the native half
-with `"plugin": "lazy"`: `Giac.Available` (or `Giac.Load()`) asks
-`Runtime.LoadPlugin("giac")` to map it, so a program that never shows steps
+`giacflow.so` installs `GiacFlowNative`, and `GiacFlow.js` is the API a
+project uses.  A project names `giacflow` in `uses`.  The library's manifest defers the native half
+with `"plugin": "lazy"`: `GiacFlow.Available` (or `GiacFlow.Load()`) asks
+`Runtime.LoadPlugin("giacflow")` to map it, so a program that never shows steps
 never maps the engine.  Without the `.so` the library still loads and every
 step action says it is unavailable.
 
 ```
-lib/giac/
+lib/giacflow/
   project.btp      the library manifest
-  Giac.js          the API: Giac.Steps, .Eval, .Analyze, .Verify and .Available
-  giac.cpp         the plugin: GiacNative.Call(request) over giac-flow's gf_call
+  GiacFlow.js      the API: GiacFlow.Steps, .Eval, .Analyze, .Verify and .Available
+  giacflow.cpp     the plugin: GiacFlowNative.Call(request) over giac-flow's gf_call
 vendor/giac-flow/  the engine (a submodule, with Giac as its own submodule)
 example/           a console project that prints a chain and an analysis
 tests/             the library's own tests
@@ -33,8 +33,8 @@ BINTANA_INC=/path/to/bintana/runtime/include ./build.sh
 
 It needs CMake 3.24, a C++17 compiler, GMP and MPFR, and `bta_plugin.h` from
 the runtime: `BINTANA_INC`, `pkg-config --cflags bintana`, or a sibling
-`../bintana` checkout, in that order.  What comes out is `build/lib/giac/`, a
-library directory with `giac.so`, `Giac.js` and `project.btp`.  Extra
+`../bintana` checkout, in that order.  What comes out is `build/lib/giacflow/`,
+a library directory with `giacflow.so`, `GiacFlow.js` and `project.btp`.  Extra
 arguments go to CMake: `./build.sh -DGIAC_FLOW_STATIC_DEPS=ON` links GMP and
 MPFR into the plugin.
 
@@ -42,12 +42,12 @@ The JavaScript half alone is enough for an application to start with the step
 actions absent; nothing is compiled:
 
 ```sh
-LIB_ONLY=1 ./build.sh          # only build/lib/giac/project.btp and Giac.js
+LIB_ONLY=1 ./build.sh          # only build/lib/giacflow/project.btp and GiacFlow.js
 ```
 
 ### Windows
 
-`.github/workflows/windows.yml` builds `giac.dll` with MSYS2's UCRT64
+`.github/workflows/windows.yml` builds `giacflow.dll` with MSYS2's UCRT64
 toolchain (the one the runtime for Windows is built with), GMP and MPFR linked
 in (the runtime carries GMP's DLL, not MPFR's), and runs the library's tests on
 a published Windows runtime.  It needs nothing the Linux build does not.
@@ -55,20 +55,20 @@ giac-flow's own CI builds and tests the engine on Linux, macOS and Windows.
 
 ## Use it from a project
 
-A project that names `giac` in `uses` finds it through the runtime's six
+A project that names `giacflow` in `uses` finds it through the runtime's six
 places.  In a source tree, point the library path at the build:
 
 ```sh
-BINTANA_LIB_PATH=/path/to/bintana-giac/build/lib \
+BINTANA_LIB_PATH=/path/to/bintana-giac-flow/build/lib \
     ../bintana/build/bintana-gui ../bintana-math-papper
 ```
 
-Without the native half, `BINTANA_LIB_PATH=/path/to/bintana-giac/lib` (the
+Without the native half, `BINTANA_LIB_PATH=/path/to/bintana-giac-flow/lib` (the
 source directory, no build) starts the application with the step actions
 absent; `LIB_ONLY=1 ./build.sh` makes the same interface under `build/lib`.
 
-`bintana-giac` is the library `bintana-math-papper` uses for **Show steps** and
-**What is this?**, named `giac?` there: the paper starts without this checkout.
+`bintana-giac-flow` is the library `bintana-math-papper` uses for **Show steps**
+and **What is this?**, named `giacflow?` there: the paper starts without this checkout.
 The application rewrites the paper's calculus into GiAC's orders and names in
 `lib/mathpaper/StepSource.js` (that adapter is not part of this library).
 
@@ -78,7 +78,7 @@ The application rewrites the paper's calculus into GiAC's orders and names in
 BINTANA=/path/to/bintana ./tests/run.sh
 ```
 
-The project links `tests/lib/giac` to the built directory and runs ten
+The project links `tests/lib/giacflow` to the built directory and runs ten
 checks: an integral's steps, a factorisation, a refusal (a non-elementary
 integral), an implicit derivative, an analysis, two calls in a row, decimal
 sources (a decimal on its own and one in a substitution), the chain and line
@@ -102,21 +102,21 @@ FlowCE's `hostgiac -S` writes the same format); it is not part of
 ## API
 
 ```js
-Giac.Available              // the plugin was built and loaded
-Giac.Version                // "giac-flow 0.1.0, Giac 1176b28"
-Giac.Steps("integrate(x*sin(x),x)", 10000)
+GiacFlow.Available          // the plugin was built and loaded
+GiacFlow.Version            // "giac-flow 0.1.0, Giac 1176b28"
+GiacFlow.Steps("integrate(x*sin(x),x)", 10000)
 // { ok: true, answer: "-x*cos(x)+sin(x)",
 //   steps: [{ title: "Integration by parts", formula: "",
 //             math: "integrate(x*sin(x),x)=(-x*cos(x)+integrate(cos(x),x))",
 //             depth: 0 }, ...],
 //   method: "", methods: 0, error: "", timeout: false, ms: 3 }
-Giac.Eval("2+2")            // "4"
-Giac.Analyze("x^3-3*x")     // { ok, lines: [{kind, text, math, sep}], error, timeout }
-Giac.Verify("integrate(x^2,x)", steps)   // [] or [{kind, detail}, ...]
+GiacFlow.Eval("2+2")        // "4"
+GiacFlow.Analyze("x^3-3*x") // { ok, lines: [{kind, text, math, sep}], error, timeout }
+GiacFlow.Verify("integrate(x^2,x)", steps)  // [] or [{kind, detail}, ...]
 ```
 
 `Steps`, `Analyze` and `Eval` build a giac-flow request and read its answer
-(`GiacNative.Call` takes and gives JSON text); giac-flow's README describes
+(`GiacFlowNative.Call` takes and gives JSON text); giac-flow's README describes
 the requests.  The second argument is a budget in milliseconds (20 s when
 omitted, 0 for none).  A stopped `Steps` answers `timeout: true` with no
 steps, `Analyze` answers `ok: false` and a timeout error, and `Eval` throws.
@@ -128,7 +128,8 @@ process of its own, for a caller that needs a hard deadline.
 
 `ok: false` with no steps is the engine refusing to explain the answer; the
 answer is still there.  `math` is Giac syntax; `depth` nests a part worked out
-inside a step.  `Giac.Verify(input, result)` checks the chain with `Giac.Eval`
+inside a step.  `GiacFlow.Verify(input, result)` checks the chain with
+`GiacFlow.Eval`
 before a caller shows it: the operation it starts from, the last line against
 the answer, a "no real solution" claim against a real root, and each line's
 numeric difference; it answers the problems found, empty when the chain may be

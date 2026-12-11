@@ -3,7 +3,7 @@
 #
 #   BINTANA=/path/to/bintana ./tests/run.sh
 #
-# The test project's `uses` resolves `lib/giac` first, so the built library
+# The test project's `uses` resolves `lib/giacflow` first, so the built library
 # directory is linked there and nothing is installed.
 set -eu
 
@@ -14,12 +14,12 @@ if [ ! -x "$BINTANA" ]; then
     echo "run.sh: no runtime at $BINTANA -- set BINTANA=<path>" >&2
     exit 2
 fi
-if [ ! -f "$ROOT/build/lib/giac/giac.so" ]; then
+if [ ! -f "$ROOT/build/lib/giacflow/giacflow.so" ]; then
     echo "build the plugin first: ./build.sh" >&2
     exit 2
 fi
 mkdir -p "$ROOT/tests/lib"
-ln -sfn ../../build/lib/giac "$ROOT/tests/lib/giac"
+ln -sfn ../../build/lib/giacflow "$ROOT/tests/lib/giacflow"
 
 "$BINTANA" check "$ROOT/tests"
 "$BINTANA" test "$ROOT/tests"

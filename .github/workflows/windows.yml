@@ -1,8 +1,8 @@
-# Does the giac library build and run on Windows?
+# Does the giacflow library build and run on Windows?
 #
 # The plugin is built with MSYS2's UCRT64 toolchain, the one the Bintana
 # runtime for Windows is built with: giac-flow (vendor/giac-flow, with its
-# Giac) and lib/giac/giac.cpp, GMP and MPFR linked in (the runtime carries
+# Giac) and lib/giacflow/giacflow.cpp, GMP and MPFR linked in (the runtime carries
 # GMP's DLL, not MPFR's).  The library's own tests then run on a published
 # Windows runtime.  giac-flow's own CI builds and tests the engine on Linux,
 # macOS and Windows.
@@ -50,17 +50,17 @@ jobs:
           curl -fsSL -o bintana-include/bta_plugin.h \
             "https://raw.githubusercontent.com/getbintana/bintana/$BINTANA_REF/runtime/include/bta_plugin.h"
 
-      - name: The plugin, giac.dll
+      - name: The plugin, giacflow.dll
         run: |
           start=$(date +%s)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
                 -DBINTANA_INC="$PWD/bintana-include" -DGIAC_FLOW_STATIC_DEPS=ON > plugin.log 2>&1 &&
           cmake --build build -- -k 0 >> plugin.log 2>&1 || {
-            echo "::error title=giac.dll::did not build: $(tr -d '\r' < plugin.log | grep -E 'error:|undefined reference|CMake Error' | sed -E 's|^.*/vendor/giac/src/giac/||' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
+            echo "::error title=giacflow.dll::did not build: $(tr -d '\r' < plugin.log | grep -E 'error:|undefined reference|CMake Error' | sed -E 's|^.*/vendor/giac/src/giac/||' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
             tail -n 60 plugin.log
             exit 1
           }
-          echo "::notice title=giac.dll::built in $(( $(date +%s) - start )) s, $(du -h build/lib/giac/giac.dll | cut -f1), giac-flow $(git -C vendor/giac-flow rev-parse --short HEAD); imports: $(objdump -p build/lib/giac/giac.dll | grep 'DLL Name' | awk '{print $3}' | grep -v '^api-ms-win' | tr '\n' ' ')"
+          echo "::notice title=giacflow.dll::built in $(( $(date +%s) - start )) s, $(du -h build/lib/giacflow/giacflow.dll | cut -f1), giac-flow $(git -C vendor/giac-flow rev-parse --short HEAD); imports: $(objdump -p build/lib/giacflow/giacflow.dll | grep 'DLL Name' | awk '{print $3}' | grep -v '^api-ms-win' | tr '\n' ' ')"
 
       - name: The runtime
         run: |
@@ -71,7 +71,7 @@ jobs:
       - name: The library's tests, on Windows
         run: |
           mkdir -p tests/lib
-          cp -r build/lib/giac tests/lib/giac
+          cp -r build/lib/giacflow tests/lib/giacflow
           B="$PWD/runtime/bin/bintana.exe"
           # MSYS2's profile exports XDG_DATA_DIRS and XDG_CONFIG_DIRS with its
           # own directories, and GLib then looks for the GSettings schemas
@@ -95,7 +95,7 @@ jobs:
           for t in testIntegral testFactor testRefusal testImplicitDiff testAnalyze \
                    testConcurrent testDecimals testVerify testTimeout testEval; do
             rc=0
-            timeout 120 "$B" test tests "GiacTest.$t" > "test-$t.log" 2>&1 || rc=$?
+            timeout 120 "$B" test tests "GiacFlowTest.$t" > "test-$t.log" 2>&1 || rc=$?
             if [ "$rc" = 0 ]; then
               echo "ok    $t"; passed=$((passed + 1))
             elif [ "$BINTANA_REF" = v0.4.2 ] && [[ "$known_old_runtime" == *" $t "* ]]; then

@@ -1,3 +1,3 @@
 function Main() {
-    Console.WriteLine("giac tests: run with ./test/run.sh");
+    Console.WriteLine("giacflow tests: run with ./tests/run.sh");
 }

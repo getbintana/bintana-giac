@@ -1,6 +1,6 @@
 {
-  "name": "giac",
+  "name": "giacflow",
   "description": "Step-by-step textbook solutions: giac-flow, FlowCE's step engine on Giac (GPL-3.0-or-later)",
-  "sources": ["Giac.js"],
+  "sources": ["GiacFlow.js"],
   "plugin": "lazy"
 }

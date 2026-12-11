@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the giac library directory: giac-flow (vendor/giac-flow, Giac and
+# Builds the giacflow library directory: giac-flow (vendor/giac-flow, Giac and
 # FlowCE's step engine) as a Bintana plugin, beside its JavaScript half.
 #
 #   git submodule update --init --recursive     # once: giac-flow and its Giac
@@ -12,15 +12,15 @@
 #
 #   LIB_ONLY=1 ./build.sh
 #
-# writes just the JavaScript half (build/lib/giac/project.btp and Giac.js), so
+# writes just the JavaScript half (build/lib/giacflow/project.btp and GiacFlow.js), so
 # an application can start with the step actions absent; nothing is compiled.
 set -eu
 ROOT=$(cd "$(dirname "$0")" && pwd)
-OUT="$ROOT/build/lib/giac"
+OUT="$ROOT/build/lib/giacflow"
 
 if [ "${LIB_ONLY:-0}" = 1 ]; then
     mkdir -p "$OUT"
-    cp "$ROOT/lib/giac/Giac.js" "$ROOT/lib/giac/project.btp" "$OUT/"
+    cp "$ROOT/lib/giacflow/GiacFlow.js" "$ROOT/lib/giacflow/project.btp" "$OUT/"
     exit 0
 fi
 

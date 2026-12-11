@@ -1,17 +1,17 @@
 /*
- * giac.cpp -- the native half of lib/giac: giac-flow for Bintana.
+ * giacflow.cpp -- the native half of lib/giacflow: giac-flow for Bintana.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Built as `giac.so` (`giac.dll`, `giac.dylib`) beside `Giac.js`.  The
+ * Built as `giacflow.so` (`giacflow.dll` on Windows) beside `GiacFlow.js`.  The
  * engine is giac-flow (vendor/giac-flow): Giac and FlowCE's step engine
  * behind a C API that takes a JSON request and answers JSON.  This plugin
- * installs one global, `GiacNative`:
+ * installs one global, `GiacFlowNative`:
  *
- *   GiacNative.Call(request)  -> the answer, as JSON text
- *   GiacNative.Version()      -> "giac-flow 0.1.0, Giac 1176b28"
+ *   GiacFlowNative.Call(request) -> the answer, as JSON text
+ *   GiacFlowNative.Version()     -> "giac-flow 0.1.0, Giac 1176b28"
  *
- * and Giac.js builds the requests and reads the answers.  One giac-flow
+ * and GiacFlow.js builds the requests and reads the answers.  One giac-flow
  * session serves the process: gf_call serializes its calls, so the window
  * and a Task share it, and the plugin declares BTA_PLUGIN_WORKER_SAFE.
  */
@@ -43,13 +43,13 @@ BtaValue version_fn(const BtaHost *h, void *, int, const BtaValue *)
 BtaValue call_fn(const BtaHost *h, void *, int argc, const BtaValue *argv)
 {
     if (argc < 1 || h->kind(h, argv[0]) != BTA_KIND_STRING) {
-        h->fail(h, "GiacNative.Call(request): expected a JSON string");
+        h->fail(h, "GiacFlowNative.Call(request): expected a JSON string");
         return h->undefined(h);
     }
     const char *request = h->text(h, argv[0]);
     gf_session *s = the_session();
     if (!s) {
-        h->fail(h, "GiacNative.Call: the engine did not start");
+        h->fail(h, "GiacFlowNative.Call: the engine did not start");
         return h->undefined(h);
     }
     char *answer = gf_call(s, request ? request : "");
@@ -58,7 +58,7 @@ BtaValue call_fn(const BtaHost *h, void *, int argc, const BtaValue *argv)
     return out;
 }
 
-int giac_init(const BtaHost *h, BtaValue global)
+int giacflow_init(const BtaHost *h, BtaValue global)
 {
     {
         std::lock_guard<std::mutex> lock(session_lock);
@@ -67,11 +67,11 @@ int giac_init(const BtaHost *h, BtaValue global)
     BtaValue api = h->object(h);
     h->set(h, api, "Version", h->function(h, "Version", 0, version_fn, 0));
     h->set(h, api, "Call", h->function(h, "Call", 1, call_fn, 0));
-    h->set(h, global, "GiacNative", api);
+    h->set(h, global, "GiacFlowNative", api);
     return 0;
 }
 
-void giac_cleanup(void)
+void giacflow_cleanup(void)
 {
     std::lock_guard<std::mutex> lock(session_lock);
     if (--contexts <= 0 && session) {
@@ -85,7 +85,7 @@ void giac_cleanup(void)
 
 extern "C" {
 BTA_PLUGIN_EXPORT BtaPlugin BTA_PLUGIN_ENTRY = {
-    BTA_PLUGIN_ABI, giac_init, giac_cleanup,
+    BTA_PLUGIN_ABI, giacflow_init, giacflow_cleanup,
 };
 }
 
