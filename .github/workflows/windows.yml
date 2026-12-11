@@ -112,28 +112,23 @@ jobs:
           cp -r build/lib/giac tests/lib/giac
           B="$PWD/runtime/bin/bintana.exe"
           "$B" check tests || echo "::warning title=check::bintana check reported problems"
-          # One test at a time: a crash or a hang names its test.  testTimeout
-          # is last and bounded, since the Windows build has no timer yet.
+          # One test at a time, each bounded: a crash or a hang names its test.
           failed=""
           for t in testIntegral testFactor testRefusal testImplicitDiff testAnalyze \
-                   testConcurrent testDecimals testVerify testEval; do
+                   testConcurrent testDecimals testVerify testTimeout testEval; do
             if timeout 300 "$B" test tests "GiacTest.$t" > "test-$t.log" 2>&1; then
               echo "ok    $t"
             else
               echo "FAIL  $t (exit $?)"; failed="$failed $t"
+              echo "::error title=$t::$(tail -n 6 "test-$t.log" | tr '\n' ' ' | cut -c1-800)"
               tail -n 20 "test-$t.log"
             fi
           done
-          if timeout 120 "$B" test tests GiacTest.testTimeout > test-timeout.log 2>&1; then
-            echo "::notice title=testTimeout::passed"
-          else
-            echo "::warning title=testTimeout::failed or hung (exit $?): expected while the Windows build has no timer"
-          fi
           if [ -n "$failed" ]; then
             echo "::error title=tests::failed:$failed"
             exit 1
           fi
-          echo "::notice title=tests::the nine tests pass on Windows (testTimeout apart)"
+          echo "::notice title=tests::the ten tests pass on Windows"
 
       - name: Logs
         if: always()
