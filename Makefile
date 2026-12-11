@@ -23,6 +23,9 @@ T ?= /path/to/tree-worktree
 BINTANA_INC ?= /path/to/bintana/runtime/include
 OBJ ?= build/obj
 PLUGIN ?= build/lib/giac/giac.so
+# extra link flags: the Windows build links libstdc++ and libgcc statically
+# (`LDFLAGS="-static-libgcc -static-libstdc++"`, PLUGIN=.../giac.dll)
+LDFLAGS ?=
 
 DEFS := -DHOSTGIAC -DHOSTGIAC_TT -DTICE -DFLOWCE -DHAVE_CONFIG_H -DXLIGHT \
         -DCOMPILE_FOR_STABILITY -DMP_16BIT -DWITH_LAPLACE -DWITH_DESOLVE \
@@ -52,7 +55,7 @@ all: lib $(PLUGIN)
 
 $(PLUGIN): $(OBJS)
 	@mkdir -p $(dir $@)
-	g++ -shared -o $@ $(OBJS) -lm -lpthread
+	g++ -shared -o $@ $(OBJS) $(LDFLAGS) -lm -lpthread
 	cp lib/giac/Giac.js lib/giac/project.btp $(dir $@)
 
 lib:

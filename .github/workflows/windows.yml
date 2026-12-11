@@ -1,0 +1,131 @@
+# Does the giac library build and run on Windows?
+#
+# The plugin is built with MSYS2's UCRT64 toolchain, the one the Bintana
+# runtime for Windows is built with, from the same sources as the Linux build:
+# FlowCE at the pinned commit, the tree its tools/hostgiac/build.sh prepares
+# (pinned Giac, uSTL, host.patch) and lib/giac/giac.cpp.  The library's own
+# tests then run on a published Windows runtime.
+#
+# What each step found is also written as an annotation, so the run can be
+# read without signing in.
+name: windows
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  plugin:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      FLOWCE_REPO: https://github.com/tommyb3ll/FlowCE.git
+      FLOWCE_REF: aa2c5cb44369265b7aceb727fbdf2ffb75d5c1cc
+      # A published runtime: its zip, and the plugin header of the same tag.
+      BINTANA_REF: v0.4.2
+      BINTANA_ZIP: https://github.com/getbintana/bintana/releases/download/v0.4.2/bintana-0.4.2-windows-x86_64.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git
+            make
+            patch
+            diffutils
+            findutils
+            curl
+            unzip
+            mingw-w64-ucrt-x86_64-gcc
+
+      - name: FlowCE and its Giac at the pinned commit
+        run: |
+          git clone --quiet --filter=blob:none "$FLOWCE_REPO" flowce
+          git -C flowce checkout --quiet "$FLOWCE_REF"
+          git -C flowce submodule update --init --quiet src/giac
+          echo "::notice title=FlowCE::$(git -C flowce rev-parse --short HEAD), giac $(git -C flowce/src/giac rev-parse --short HEAD), $(g++ --version | head -1)"
+
+      - name: The prepared tree, and FlowCE's host driver
+        run: |
+          # build.sh prepares the tree, then builds its own driver
+          # (hostgiac.exe); the driver uses setitimer and SIGALRM, so a failure
+          # there is reported and does not stop the plugin's build.
+          export HG_BUILD="$PWD/hg"
+          if SAN= JOBS=4 bash flowce/tools/hostgiac/build.sh worktree > hostgiac.log 2>&1; then
+            echo "::notice title=hostgiac driver::built"
+          else
+            echo "::warning title=hostgiac driver::did not build: $(grep -m3 -E 'error|Error' hostgiac.log | tr '\n' ' ' | cut -c1-900)"
+          fi
+          tail -n 40 hostgiac.log
+          test -d "$HG_BUILD/tree-worktree/giac" || { echo "::error title=tree::build.sh did not prepare the tree"; exit 1; }
+
+      - name: bta_plugin.h of the runtime
+        run: |
+          mkdir -p bintana-include
+          curl -fsSL -o bintana-include/bta_plugin.h \
+            "https://raw.githubusercontent.com/getbintana/bintana/$BINTANA_REF/runtime/include/bta_plugin.h"
+
+      - name: The plugin, giac.dll
+        run: |
+          if make -j4 FLOWCE="$PWD/flowce" T="$PWD/hg/tree-worktree" \
+                  BINTANA_INC="$PWD/bintana-include" \
+                  PLUGIN=build/lib/giac/giac.dll \
+                  LDFLAGS="-static-libgcc -static-libstdc++" > plugin.log 2>&1; then
+            echo "::notice title=giac.dll::built, $(du -h build/lib/giac/giac.dll | cut -f1); imports: $(objdump -p build/lib/giac/giac.dll | grep 'DLL Name' | awk '{print $3}' | tr '\n' ' ')"
+          else
+            echo "::error title=giac.dll::did not build: $(grep -m5 -E 'error|undefined reference' plugin.log | tr '\n' ' ' | cut -c1-900)"
+            tail -n 60 plugin.log
+            exit 1
+          fi
+
+      - name: The runtime
+        run: |
+          curl -fsSL -o runtime.zip "$BINTANA_ZIP"
+          unzip -q runtime.zip -d runtime
+          ls runtime/bin/bintana.exe
+
+      - name: The library's tests, on Windows
+        run: |
+          mkdir -p tests/lib
+          cp -r build/lib/giac tests/lib/giac
+          B="$PWD/runtime/bin/bintana.exe"
+          "$B" check tests || echo "::warning title=check::bintana check reported problems"
+          # One test at a time: a crash or a hang names its test.  testTimeout
+          # is last and bounded, since the Windows build has no timer yet.
+          failed=""
+          for t in testIntegral testFactor testRefusal testImplicitDiff testAnalyze \
+                   testConcurrent testDecimals testVerify testEval; do
+            if timeout 300 "$B" test tests "GiacTest.$t" > "test-$t.log" 2>&1; then
+              echo "ok    $t"
+            else
+              echo "FAIL  $t (exit $?)"; failed="$failed $t"
+              tail -n 20 "test-$t.log"
+            fi
+          done
+          if timeout 120 "$B" test tests GiacTest.testTimeout > test-timeout.log 2>&1; then
+            echo "::notice title=testTimeout::passed"
+          else
+            echo "::warning title=testTimeout::failed or hung (exit $?): expected while the Windows build has no timer"
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error title=tests::failed:$failed"
+            exit 1
+          fi
+          echo "::notice title=tests::the nine tests pass on Windows (testTimeout apart)"
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs
+          path: |
+            hostgiac.log
+            plugin.log
+            test-*.log
+          if-no-files-found: ignore
