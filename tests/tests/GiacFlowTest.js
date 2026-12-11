@@ -148,4 +148,12 @@ class GiacFlowTest extends Test {
     testEval() {
         this.Eq(GiacFlow.Eval("2+2"), "4");
     }
+
+    testWarnings() {
+        const r = GiacFlow.Steps("integrate(abs(x),x)");
+        this.Eq(r.warnings.length, 1);
+        this.Eq(r.warnings[0].code, "constant-sign");
+        this.Check(r.warnings[0].text.indexOf("abs") >= 0, r.warnings[0].text);
+        this.Eq(GiacFlow.Steps("integrate(x,x)").warnings.length, 0);
+    }
 }

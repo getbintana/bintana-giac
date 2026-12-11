@@ -107,9 +107,9 @@ GiacFlow.Steps("integrate(x*sin(x),x)", 10000)
 //   steps: [{ title: "Integration by parts", formula: "",
 //             math: "integrate(x*sin(x),x)=(-x*cos(x)+integrate(cos(x),x))",
 //             depth: 0 }, ...],
-//   method: "", methods: 0, error: "", timeout: false, ms: 3 }
+//   method: "", methods: 0, error: "", timeout: false, ms: 3, warnings: [] }
 GiacFlow.Eval("2+2")        // "4"
-GiacFlow.Analyze("x^3-3*x") // { ok, lines: [{kind, text, math, sep}], error, timeout }
+GiacFlow.Analyze("x^3-3*x") // { ok, lines: [{kind, text, math, sep}], error, timeout, warnings }
 GiacFlow.Verify("integrate(x^2,x)", steps)  // [] or [{kind, detail}, ...]
 ```
 
@@ -123,6 +123,12 @@ desktop Giac throws out of the computation, and the next call starts from a
 fresh context.  The application runs the engine in a `Task`, so the window
 stays alive meanwhile; giac-flow's `giac-flow-server` is the engine in a
 process of its own, for a caller that needs a hard deadline.
+
+A call is repeatable: one question has one answer, whatever was asked
+before.  `warnings` is what an answer rests on, as `[{code, text}]`, with
+`code` from giac-flow's fixed list (`root-choice`, `root-sign`,
+`constant-sign`, `discontinuity`, `unchecked-solutions`, `assumption`,
+`approximate`, `other`); giac-flow's README says what each means.
 
 `ok: false` with no steps is the engine refusing to explain the answer; the
 answer is still there.  `math` is Giac syntax; `depth` nests a part worked out
