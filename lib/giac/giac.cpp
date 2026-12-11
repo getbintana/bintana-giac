@@ -34,6 +34,8 @@
 #include <signal.h>
 #include <sys/time.h>
 #else
+#include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #endif
 
@@ -134,6 +136,16 @@ struct CallTimer {
     pthread_mutex_t mutex;
     pthread_cond_t finished;
 
+    /* BINTANA_GIAC_TRACE=1 writes the timer's events to stderr: the Windows
+     * build's own diagnostic, since its CI runs where no debugger is. */
+    static void trace(const char *what, long ms)
+    {
+        if (getenv("BINTANA_GIAC_TRACE")) {
+            fprintf(stderr, "giac: %s (%ld ms)\n", what, ms);
+            fflush(stderr);
+        }
+    }
+
     static void *watch(void *data)
     {
         CallTimer *self = (CallTimer *)data;
@@ -153,6 +165,7 @@ struct CallTimer {
                     g_timeout_hit = 1;
                     /* only `interrupted`, as on Linux: see timeout_signal */
                     giac::interrupted = true;
+                    trace("the watchdog raised interrupted", self->milliseconds);
                 }
                 break;
             }
@@ -173,7 +186,9 @@ struct CallTimer {
         pthread_cond_init(&finished, 0);
         if (pthread_create(&thread, 0, watch, this) == 0) {
             armed = true;
+            trace("the watchdog is armed", milliseconds);
         } else {
+            trace("the watchdog could not start", milliseconds);
             pthread_cond_destroy(&finished);
             pthread_mutex_destroy(&mutex);
         }
@@ -189,6 +204,8 @@ struct CallTimer {
             pthread_join(thread, 0);
             pthread_cond_destroy(&finished);
             pthread_mutex_destroy(&mutex);
+            trace(g_timeout_hit ? "the call ended after the timeout"
+                                : "the call ended in time", milliseconds);
         }
         giac::ctrl_c = false;
         giac::interrupted = false;

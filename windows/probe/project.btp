@@ -1,0 +1,9 @@
+{
+  "id": "io.github.getbintana.Giac.WindowsProbe",
+  "name": "giac-windows-probe",
+  "main": "Main",
+  "uses": ["giac"],
+  "version": "1.0",
+  "description": "One engine call per run, timed: the Windows build's timeout, seen call by call",
+  "sources": ["Main.js"]
+}

@@ -122,14 +122,33 @@ jobs:
           else
             echo "::warning title=check::$(tr -d '\r' < check.log | tail -n 6 | tr '\n' ' ' | cut -c1-800)"
           fi
+          # windows/probe: one engine call per process, timed, with the
+          # timer's own events (BINTANA_GIAC_TRACE), so a hang names its call.
+          mkdir -p windows/probe/lib
+          cp -r build/lib/giac windows/probe/lib/giac
+          for call in "eval" "factor" "steps-timeout 1" "steps-timeout 30" \
+                      "eval-timeout 1" "eval-timeout 30" "eval-budget"; do
+            log="probe-${call// /-}.log"
+            rc=0
+            BINTANA_GIAC_TRACE=1 timeout 60 "$B" windows/probe $call > "$log" 2>&1 || rc=$?
+            echo "::notice title=probe $call::exit $rc: $(tr -d '\r' < "$log" | grep -vE 'GLib|^$' | tr '\n' ' ' | cut -c1-700)"
+          done
           # One test at a time, each bounded: a crash or a hang names its test.
+          # testVerify needs a runtime that reads a regular-expression literal
+          # as a Regex pattern (bintana 49dcbea, after v0.4.2): on v0.4.2 its
+          # failure is a warning, until this workflow takes a later release.
+          known_old_runtime=" testVerify "
           failed=""
           for t in testIntegral testFactor testRefusal testImplicitDiff testAnalyze \
                    testConcurrent testDecimals testVerify testTimeout testEval; do
-            if timeout 300 "$B" test tests "GiacTest.$t" > "test-$t.log" 2>&1; then
+            rc=0
+            timeout 120 "$B" test tests "GiacTest.$t" > "test-$t.log" 2>&1 || rc=$?
+            if [ "$rc" = 0 ]; then
               echo "ok    $t"
+            elif [ "$BINTANA_REF" = v0.4.2 ] && [[ "$known_old_runtime" == *" $t "* ]]; then
+              echo "::warning title=$t::fails on runtime v0.4.2 (no Regex literals): $(tr -d '\r' < "test-$t.log" | grep -m1 FAIL | cut -c1-300)"
             else
-              echo "FAIL  $t (exit $?)"; failed="$failed $t"
+              echo "FAIL  $t (exit $rc)"; failed="$failed $t"
               echo "::error title=$t::$(tr -d '\r' < "test-$t.log" | tail -n 8 | tr '\n' ' ' | cut -c1-900)"
               tail -n 20 "test-$t.log"
             fi
@@ -150,5 +169,6 @@ jobs:
             hostgiac.log
             plugin.log
             check.log
+            probe-*.log
             test-*.log
           if-no-files-found: ignore
