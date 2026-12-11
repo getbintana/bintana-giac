@@ -51,22 +51,34 @@ jobs:
           git -C flowce submodule update --init --quiet src/giac
           echo "::notice title=FlowCE::$(git -C flowce rev-parse --short HEAD), giac $(git -C flowce/src/giac rev-parse --short HEAD), $(g++ --version | head -1)"
 
-      - name: The prepared tree, and FlowCE's host driver
+      - name: The prepared tree, with the Windows patch
         run: |
-          # build.sh prepares the tree, then builds its own driver
-          # (hostgiac.exe); the driver uses setitimer and SIGALRM, so a failure
-          # there is reported and does not stop the plugin's build.
+          # build.sh prepares the tree and then builds its own driver; the
+          # driver is built again below, on the patched tree, so its result
+          # here does not count.  Running build.sh again would undo the patch.
           export HG_BUILD="$PWD/hg"
-          # FlowCE's Makefile takes no extra flags: windows/include (alloca.h)
-          # reaches its compiles through the compiler's own CPATH.
+          SAN= JOBS=4 bash flowce/tools/hostgiac/build.sh worktree > tree.log 2>&1 || true
+          test -d "$HG_BUILD/tree-worktree/giac" || { tail -n 40 tree.log; echo "::error title=tree::build.sh did not prepare the tree"; exit 1; }
+          patch -p1 -d "$HG_BUILD/tree-worktree" < windows/tree.patch
+          echo "::notice title=tree::prepared, windows/tree.patch applied"
+
+      - name: FlowCE's host driver, on the patched tree
+        run: |
+          # A second way to see Giac evaluate on Windows, apart from the
+          # runtime.  The driver uses setitimer and SIGALRM, so a failure here
+          # is reported and does not stop the plugin's build.  FlowCE's
+          # Makefile takes no extra flags: windows/include (alloca.h) reaches
+          # its compiles through the compiler's own CPATH.
           export CPATH="$(cygpath -m "$PWD/windows/include")"
-          if SAN= JOBS=4 bash flowce/tools/hostgiac/build.sh worktree > hostgiac.log 2>&1; then
-            echo "::notice title=hostgiac driver::built"
+          HG="$PWD/flowce/tools/hostgiac"
+          if make -s -j4 -f "$HG/Makefile" SAN= T="$PWD/hg/tree-worktree" \
+                  OBJ="$PWD/hg/obj-worktree" EXE="$PWD/hg/bin/hostgiac.exe" > hostgiac.log 2>&1; then
+            out=$(hg/bin/hostgiac.exe -p -e "200/3-66" -e "factor(x^2-5*x+6)" -e "integrate(x*sin(x),x)" 2>&1 | tr '\n' ' ' | cut -c1-600)
+            echo "::notice title=hostgiac driver::built; $out"
           else
-            echo "::warning title=hostgiac driver::did not build: $(grep -m3 -E 'error|Error' hostgiac.log | tr '\n' ' ' | cut -c1-900)"
+            echo "::warning title=hostgiac driver::did not build: $(grep -m3 -E 'error|undefined reference' hostgiac.log | tr '\n' ' ' | cut -c1-900)"
           fi
-          tail -n 40 hostgiac.log
-          test -d "$HG_BUILD/tree-worktree/giac" || { echo "::error title=tree::build.sh did not prepare the tree"; exit 1; }
+          tail -n 30 hostgiac.log
 
       - name: bta_plugin.h of the runtime
         run: |
@@ -129,6 +141,7 @@ jobs:
         with:
           name: logs
           path: |
+            tree.log
             hostgiac.log
             plugin.log
             test-*.log

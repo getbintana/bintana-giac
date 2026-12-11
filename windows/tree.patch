@@ -1,0 +1,53 @@
+Windows x64 is LLP64 (long is 4 bytes, size_t is unsigned long long), and
+FlowCE's host.patch states the x86-64 Linux sizes (LP64) for uSTL: on Windows
+long4grain would read and write 8 bytes over a 4-byte unsigned long, and the
+long tuple specializations would clear half a tuple.  This patch, applied by
+the Windows build to the tree tools/hostgiac/build.sh prepares, gives uSTL
+the LLP64 sizes under _WIN64, and makes fstream's void* ioctl/fcntl wrappers
+pick the long overload (intptr_t is long long there, and ambiguous).  Those
+wrappers call a fstream::ioctl/fcntl this build never defines.
+
+  patch -p1 -d <tree> < windows/tree.patch
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff -ru a/ustl/config.h b/ustl/config.h
+--- a/ustl/config.h
++++ b/ustl/config.h
+@@ -248,12 +248,20 @@
+ #define SIZE_OF_CHAR 1
+ #define SIZE_OF_SHORT 2
+ #define SIZE_OF_INT 4
++#ifdef _WIN64 // Windows x64 is LLP64: long is 4 bytes, size_t is unsigned long long
++#define SIZE_OF_LONG 4
++#else
+ #define SIZE_OF_LONG 8
++#endif
+ #define SIZE_OF_LONG_LONG 8
+ #define SIZE_OF_POINTER 8
+ #define SIZE_OF_SIZE_T 8
+ #define SIZE_OF_BOOL SIZE_OF_CHAR
++#ifdef _WIN64
++#define SIZE_T_IS_LONG 0
++#else
+ #define SIZE_T_IS_LONG 1
++#endif
+ #else
+ #define SIZE_OF_CHAR 1
+ #define SIZE_OF_SHORT 2
+diff -ru a/ustl/fstream.h b/ustl/fstream.h
+--- a/ustl/fstream.h
++++ b/ustl/fstream.h
+@@ -40,10 +40,10 @@
+     void		stat (struct stat& rs) const;
+     int			ioctl (const char* rname, int request, long argument = 0);
+     inline int		ioctl (const char* rname, int request, int argument)	{ return (fstream::ioctl (rname, request, long(argument))); }
+-    inline int		ioctl (const char* rname, int request, void* argument)	{ return (fstream::ioctl (rname, request, intptr_t(argument))); }
++    inline int		ioctl (const char* rname, int request, void* argument)	{ return (fstream::ioctl (rname, request, long(intptr_t(argument)))); }
+     int			fcntl (const char* rname, int request, long argument = 0);
+     inline int		fcntl (const char* rname, int request, int argument)	{ return (fstream::fcntl (rname, request, long(argument))); }
+-    inline int		fcntl (const char* rname, int request, void* argument)	{ return (fstream::fcntl (rname, request, intptr_t(argument))); }
++    inline int		fcntl (const char* rname, int request, void* argument)	{ return (fstream::fcntl (rname, request, long(intptr_t(argument)))); }
+     void		set_nonblock (bool v = true) noexcept;
+ #if HAVE_SYS_MMAN_H
+     memlink		mmap (off_t n, off_t offset = 0);
