@@ -1,7 +1,0 @@
-# Expressions with units.  The host engine is built without units, so these
-# record the failure mode, not the desired behaviour; the paper normalizes
-# units to SI elsewhere.
-units	integrate(3_m/s^2*x^2,x)
-units	diff(3_m*x^2,x)
-units	limit(3_m*x,x,0)
-units	factor(3_m*x^2-3_m)

@@ -1,2 +1,0 @@
-== integrate(sqrt(1+x^3),x)   [NO STEPS, 0 steps, 1 ms]
-   FlowCE answer: integrate(3/(5*sqrt(x^3+1)),x)+2*x*sqrt(x^3+1)/5

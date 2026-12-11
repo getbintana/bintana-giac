@@ -21,7 +21,6 @@ lib/giacflow/
 vendor/giac-flow/  the engine (a submodule, with Giac as its own submodule)
 example/           a console project that prints a chain and an analysis
 tests/             the library's own tests
-corpus/            the step corpus and the line/chain checkers
 ```
 
 ## Build
@@ -93,12 +92,10 @@ BINTANA_LIB_PATH=build/lib ../bintana/build/bintana example
 
 ## Corpus
 
-`corpus/` is the measured coverage behind the engine: a corpus of school and
-university exercises, its runner, and the line and chain checkers with their
-goldens.  The runner reads `giac-steps -S` (giac-flow's `build/giac-steps`;
-FlowCE's `hostgiac -S` writes the same format); it is not part of
-`tests/run.sh`.  See [corpus/README.md](corpus/README.md) and
-[corpus/RESULTS.md](corpus/RESULTS.md).
+The step corpus (school and university exercises, its runner, the line and
+chain checkers) lives with the engine, in giac-flow's
+[`corpus/`](https://github.com/getbintana/giac-flow/tree/main/corpus);
+`GiacFlow.Verify` ports its line and chain checks.
 
 ## API
 

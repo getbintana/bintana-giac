@@ -1,7 +1,0 @@
-== integrate(x*sin(x),x)   [ok, 5 steps, 1 ms]
-  Integration by parts:  u=x, dv=(sin(x)*dx)
-  = du=dx, v=(-cos(x))
-  = integrate(x*sin(x),x)=(-x*cos(x)+integrate(cos(x),x))
-      Known integral:  integrate(cos(x),x)=(sin(x))
-  = integrate(x*sin(x),x)=(-x*cos(x)+sin(x))
-   FlowCE answer: sin(x)-x*cos(x)
