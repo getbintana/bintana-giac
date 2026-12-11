@@ -8,7 +8,7 @@
 # BINTANA_INC is the directory of bta_plugin.h, from `pkg-config --cflags
 # bintana` when the runtime is installed (its build tree has
 # pkgconfig/bintana.pc); a sibling ../bintana checkout is used otherwise.
-# Giac needs GMP and MPFR; -DGIAC_FLOW_STATIC_DEPS=ON links them in.
+# Giac needs GMP and MPFR; -DGIAC_FLOW_STATIC_MPFR=ON (or _GMP) links one in.
 #
 #   LIB_ONLY=1 ./build.sh
 #

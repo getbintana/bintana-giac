@@ -35,8 +35,8 @@ It needs CMake 3.24, a C++17 compiler, GMP and MPFR, and `bta_plugin.h` from
 the runtime: `BINTANA_INC`, `pkg-config --cflags bintana`, or a sibling
 `../bintana` checkout, in that order.  What comes out is `build/lib/giacflow/`,
 a library directory with `giacflow.so`, `GiacFlow.js` and `project.btp`.  Extra
-arguments go to CMake: `./build.sh -DGIAC_FLOW_STATIC_DEPS=ON` links GMP and
-MPFR into the plugin.
+arguments go to CMake: `./build.sh -DGIAC_FLOW_STATIC_MPFR=ON` links MPFR into
+the plugin (`GIAC_FLOW_STATIC_GMP`, GMP).
 
 The JavaScript half alone is enough for an application to start with the step
 actions absent; nothing is compiled:
@@ -48,8 +48,9 @@ LIB_ONLY=1 ./build.sh          # only build/lib/giacflow/project.btp and GiacFlo
 ### Windows
 
 `.github/workflows/windows.yml` builds `giacflow.dll` with MSYS2's UCRT64
-toolchain (the one the runtime for Windows is built with), GMP and MPFR linked
-in (the runtime carries GMP's DLL, not MPFR's), and runs the library's tests on
+toolchain (the one the runtime for Windows is built with), MPFR linked in and
+the runtime's GMP DLL used (the runtime carries `libgmp-10.dll`, not MPFR's;
+MSYS2's static MPFR is built against GMP's DLL), and runs the library's tests on
 a published Windows runtime.  It needs nothing the Linux build does not.
 giac-flow's own CI builds and tests the engine on Linux, macOS and Windows.
 

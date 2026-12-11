@@ -2,8 +2,8 @@
 #
 # The plugin is built with MSYS2's UCRT64 toolchain, the one the Bintana
 # runtime for Windows is built with: giac-flow (vendor/giac-flow, with its
-# Giac) and lib/giacflow/giacflow.cpp, GMP and MPFR linked in (the runtime carries
-# GMP's DLL, not MPFR's).  The library's own tests then run on a published
+# Giac) and lib/giacflow/giacflow.cpp, MPFR linked in and GMP from the runtime's
+# libgmp-10.dll (it carries no MPFR; MSYS2's libmpfr.a expects GMP's DLL).  The library's own tests then run on a published
 # Windows runtime.  giac-flow's own CI builds and tests the engine on Linux,
 # macOS and Windows.
 #
@@ -54,7 +54,7 @@ jobs:
         run: |
           start=$(date +%s)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-                -DBINTANA_INC="$PWD/bintana-include" -DGIAC_FLOW_STATIC_DEPS=ON > plugin.log 2>&1 &&
+                -DBINTANA_INC="$PWD/bintana-include" -DGIAC_FLOW_STATIC_MPFR=ON > plugin.log 2>&1 &&
           cmake --build build -- -k 0 >> plugin.log 2>&1 || {
             echo "::error title=giacflow.dll::did not build: $(tr -d '\r' < plugin.log | grep -E 'error:|undefined reference|CMake Error' | sed -E 's|^.*/vendor/giac/src/giac/||' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
             tail -n 60 plugin.log
