@@ -50,6 +50,21 @@ What comes out is `build/lib/giac/` -- a library directory with `giac.so`,
 pinned Giac, uSTL, tommath, `steps.cc`, `answer.cc`, `kdisplay.cc` (the step
 engine uses its `has_radical`/`ispnt`) and the UI C files as `-fPIC`.
 
+### Windows
+
+`.github/workflows/windows.yml` builds `giac.dll` with MSYS2's UCRT64
+toolchain (the one the runtime for Windows is built with) and runs the
+library's tests on a published Windows runtime.  The build is the Linux one
+with three additions:
+
+- `windows/tree.patch`, applied to the prepared tree: Windows x64 is LLP64
+  (`long` is 4 bytes) and FlowCE's `host.patch` gives uSTL the x86-64 Linux
+  sizes, so the patch gives it LLP64 sizes under `_WIN64`; it also settles two
+  overloads and one pointer cast that LLP64 makes ambiguous or narrowing;
+- `windows/include/alloca.h`, since MinGW declares `alloca` in `malloc.h`
+  (`EXTRA_CPPFLAGS="-isystem windows/include"`);
+- `LDFLAGS="-static-libgcc -static-libstdc++"` and `PLUGIN=.../giac.dll`.
+
 The JavaScript half alone is enough for an application to start with the step
 actions absent; it needs no FlowCE:
 
@@ -123,9 +138,10 @@ none).  A stopped `Steps` answers `timeout: true` with no steps, `Analyze`
 answers `ok: false` and a timeout error, and `Eval` throws.  The timeout is
 **cooperative**: GiAC's loops check the interruption flag and many stop at
 once, but some (an integral's partial fractions, for one) only reach a safe
-point much later.  The application runs the engine in a `Task`, so the window
-stays alive while that happens; a hard deadline needs the engine in a process
-of its own.
+point much later.  On Linux an interval timer (`SIGALRM`) raises the flag; on
+Windows, which has neither, a watchdog thread waiting on a condition does.  The
+application runs the engine in a `Task`, so the window stays alive while that
+happens; a hard deadline needs the engine in a process of its own.
 
 `ok: false` with no steps is the engine refusing to explain the answer; the
 answer is still there.  `math` is GiAC syntax; `depth` nests a part worked out
@@ -138,9 +154,9 @@ shown.
 ## What it is
 
 - **Worker-safe, with a lock.** Giac's context is one object and `steps.cc`
-  writes globals; every call takes a `pthread_mutex_t`, and the plugin
-  declares `BTA_PLUGIN_WORKER_SAFE` so a `Task` can call it too.  The
-  `pthread` lock is the Linux build's; Windows needs one of its own.
+  writes globals; every call takes a `pthread_mutex_t` (winpthreads on
+  Windows), and the plugin declares `BTA_PLUGIN_WORKER_SAFE` so a `Task` can
+  call it too.
 - **Decimals as exact fractions.** The host build segfaults on a decimal
   literal in its input (`Giac.Eval("2.5+2.5")` killed the process); every
   entry point rewrites each decimal as the fraction it names before GiAC

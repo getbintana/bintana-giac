@@ -33,6 +33,8 @@
 #ifndef _WIN32
 #include <signal.h>
 #include <sys/time.h>
+#else
+#include <time.h>
 #endif
 
 #include <giac/giacPCH.h>
@@ -59,6 +61,8 @@ struct Guard {
     ~Guard() { pthread_mutex_unlock(&g_lock); }
 };
 
+static std::string decimal_digits(unsigned long long value);
+
 /* The engine's own interruption: GiAC checks `ctrl_c`/`interrupted` in its
  * loops and stops with a "Stopped by user interruption" exception.  FlowCE's
  * host driver arms an interval timer for the same flags; this plugin did not,
@@ -76,8 +80,6 @@ static void timeout_signal(int)
      * engine.  The step engine's loops test `interrupted` and return undef. */
     giac::interrupted = true;
 }
-
-static std::string decimal_digits(unsigned long long value);
 
 struct CallTimer {
     bool armed;
@@ -118,9 +120,82 @@ struct CallTimer {
     bool hit() const { return g_timeout_hit != 0; }
 };
 #else
+/* Windows has no SIGALRM or setitimer.  A watchdog thread waits on a
+ * condition for the budget and, unless the call finishes first, sets the same
+ * flag the signal sets on Linux.  winpthreads supplies the condition, so no
+ * <windows.h> (whose macros collide with Giac's names) is needed. */
+static volatile int g_timeout_hit = 0;
+
 struct CallTimer {
-    explicit CallTimer(long) {}
-    bool hit() const { return false; }
+    bool armed;
+    bool done;
+    long milliseconds;
+    pthread_t thread;
+    pthread_mutex_t mutex;
+    pthread_cond_t finished;
+
+    static void *watch(void *data)
+    {
+        CallTimer *self = (CallTimer *)data;
+        struct timespec deadline;
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += self->milliseconds / 1000;
+        deadline.tv_nsec += (self->milliseconds % 1000) * 1000000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec += 1;
+            deadline.tv_nsec -= 1000000000L;
+        }
+        pthread_mutex_lock(&self->mutex);
+        while (!self->done) {
+            if (pthread_cond_timedwait(&self->finished, &self->mutex,
+                                       &deadline) != 0) {
+                if (!self->done) {
+                    g_timeout_hit = 1;
+                    /* only `interrupted`, as on Linux: see timeout_signal */
+                    giac::interrupted = true;
+                }
+                break;
+            }
+        }
+        pthread_mutex_unlock(&self->mutex);
+        return 0;
+    }
+
+    explicit CallTimer(long ms) : armed(false), done(false), milliseconds(ms)
+    {
+        g_timeout_hit = 0;
+        giac::ctrl_c = false;
+        giac::interrupted = false;
+        giac::kbd_interrupted = false;
+        if (milliseconds <= 0)
+            return;
+        pthread_mutex_init(&mutex, 0);
+        pthread_cond_init(&finished, 0);
+        if (pthread_create(&thread, 0, watch, this) == 0) {
+            armed = true;
+        } else {
+            pthread_cond_destroy(&finished);
+            pthread_mutex_destroy(&mutex);
+        }
+    }
+
+    ~CallTimer()
+    {
+        if (armed) {
+            pthread_mutex_lock(&mutex);
+            done = true;
+            pthread_cond_signal(&finished);
+            pthread_mutex_unlock(&mutex);
+            pthread_join(thread, 0);
+            pthread_cond_destroy(&finished);
+            pthread_mutex_destroy(&mutex);
+        }
+        giac::ctrl_c = false;
+        giac::interrupted = false;
+        giac::kbd_interrupted = false;
+    }
+
+    bool hit() const { return g_timeout_hit != 0; }
 };
 #endif
 
