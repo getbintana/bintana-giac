@@ -5,7 +5,9 @@ long tuple specializations would clear half a tuple.  This patch, applied by
 the Windows build to the tree tools/hostgiac/build.sh prepares, gives uSTL
 the LLP64 sizes under _WIN64, and makes fstream's void* ioctl/fcntl wrappers
 pick the long overload (intptr_t is long long there, and ambiguous).  Those
-wrappers call a fstream::ioctl/fcntl this build never defines.
+wrappers call a fstream::ioctl/fcntl this build never defines.  kusual.cc
+prints a vector's address as an unsigned long, which C++ refuses for a
+64-bit pointer on LLP64; it goes through uintptr_t.
 
   patch -p1 -d <tree> < windows/tree.patch
 
@@ -51,3 +53,17 @@ diff -ru a/ustl/fstream.h b/ustl/fstream.h
      void		set_nonblock (bool v = true) noexcept;
  #if HAVE_SYS_MMAN_H
      memlink		mmap (off_t n, off_t offset = 0);
+--- a/giac/kusual.cc
++++ b/giac/kusual.cc
+@@ -9838,9 +9838,9 @@
+ #else
+   ostream & operator << (ostream & os,const alias_ref_vecteur & v){
+ #ifdef IMMEDIATE_VECTOR
+-    os << (unsigned long) &v << ":" << *(gen *)v.begin_immediate_vect << "," << *(gen*) (v.begin_immediate_vect+1);
++    os << (unsigned long) (uintptr_t) &v << ":" << *(gen *)v.begin_immediate_vect << "," << *(gen*) (v.begin_immediate_vect+1);
+ #else
+-    os << (unsigned long) &v ;
++    os << (unsigned long) (uintptr_t) &v ;
+ #endif
+     return os;
+   }

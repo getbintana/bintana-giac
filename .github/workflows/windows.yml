@@ -71,12 +71,12 @@ jobs:
           # its compiles through the compiler's own CPATH.
           export CPATH="$(cygpath -m "$PWD/windows/include")"
           HG="$PWD/flowce/tools/hostgiac"
-          if make -s -j4 -f "$HG/Makefile" SAN= T="$PWD/hg/tree-worktree" \
+          if make -k -s -j4 -f "$HG/Makefile" SAN= T="$PWD/hg/tree-worktree" \
                   OBJ="$PWD/hg/obj-worktree" EXE="$PWD/hg/bin/hostgiac.exe" > hostgiac.log 2>&1; then
             out=$(hg/bin/hostgiac.exe -p -e "200/3-66" -e "factor(x^2-5*x+6)" -e "integrate(x*sin(x),x)" 2>&1 | tr '\n' ' ' | cut -c1-600)
             echo "::notice title=hostgiac driver::built; $out"
           else
-            echo "::warning title=hostgiac driver::did not build: $(grep -m3 -E 'error|undefined reference' hostgiac.log | tr '\n' ' ' | cut -c1-900)"
+            echo "::warning title=hostgiac driver::did not build: $(grep -E 'error:|undefined reference' hostgiac.log | sed -E 's/^.*tree-worktree\///' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
           fi
           tail -n 30 hostgiac.log
 
@@ -88,14 +88,14 @@ jobs:
 
       - name: The plugin, giac.dll
         run: |
-          if make -j4 FLOWCE="$PWD/flowce" T="$PWD/hg/tree-worktree" \
+          if make -k -j4 FLOWCE="$PWD/flowce" T="$PWD/hg/tree-worktree" \
                   BINTANA_INC="$PWD/bintana-include" \
                   PLUGIN=build/lib/giac/giac.dll \
                   EXTRA_CPPFLAGS="-isystem $PWD/windows/include" \
                   LDFLAGS="-static-libgcc -static-libstdc++" > plugin.log 2>&1; then
             echo "::notice title=giac.dll::built, $(du -h build/lib/giac/giac.dll | cut -f1); imports: $(objdump -p build/lib/giac/giac.dll | grep 'DLL Name' | awk '{print $3}' | tr '\n' ' ')"
           else
-            echo "::error title=giac.dll::did not build: $(grep -m5 -E 'error|undefined reference' plugin.log | tr '\n' ' ' | cut -c1-900)"
+            echo "::error title=giac.dll::did not build: $(grep -E 'error:|undefined reference' plugin.log | sed -E 's/^.*tree-worktree\///' | sort -u | head -12 | tr '\n' ' ' | cut -c1-3000)"
             tail -n 60 plugin.log
             exit 1
           fi
