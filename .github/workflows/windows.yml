@@ -52,6 +52,9 @@ jobs:
 
       - name: The plugin, giacflow.dll
         run: |
+          # MSYS2's git sees the checkout as another user's and answers
+          # nothing; the versions (giac-flow's and Giac's commits) come from it
+          git config --global --add safe.directory '*'
           start=$(date +%s)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
                 -DBINTANA_INC="$PWD/bintana-include" -DGIAC_FLOW_STATIC_MPFR=ON > plugin.log 2>&1 &&
