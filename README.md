@@ -60,10 +60,26 @@ with three additions:
 - `windows/tree.patch`, applied to the prepared tree: Windows x64 is LLP64
   (`long` is 4 bytes) and FlowCE's `host.patch` gives uSTL the x86-64 Linux
   sizes, so the patch gives it LLP64 sizes under `_WIN64`; it also settles two
-  overloads and one pointer cast that LLP64 makes ambiguous or narrowing;
+  overloads and one pointer cast that LLP64 makes ambiguous or narrowing; and
+  it gives Giac's random numbers the 23 bits TICE's `RAND_MAX` promises, which
+  MinGW's 15-bit `rand()` does not (without it Cantor-Zassenhaus never ends:
+  `factor(x^12-1)` hung);
 - `windows/include/alloca.h`, since MinGW declares `alloca` in `malloc.h`
   (`EXTRA_CPPFLAGS="-isystem windows/include"`);
 - `LDFLAGS="-static-libgcc -static-libstdc++"` and `PLUGIN=.../giac.dll`.
+
+`windows/probe` is a console project that makes one engine call per run and
+times it (`eval`, `factor`, `steps-timeout <ms>`, `eval-timeout <ms>`,
+`steps-after`, `eval-budget`); the workflow runs each in a process of its own,
+so a hang names its call.  On Windows, `BINTANA_GIAC_TRACE=1` makes the
+watchdog write to stderr when it is armed, when it raises the flag and how the
+call ended.
+
+The interruption has one known weak spot, on both systems: a flag raised
+before factoring reaches `cyclotomic` turns each arithmetic step of its
+polynomial division into an error value, and that loop does not test the
+flag, so `Giac.Eval("factor(x^1000-1)", 1)` may take seconds rather than
+milliseconds.  A hard deadline needs the engine in a process of its own.
 
 The JavaScript half alone is enough for an application to start with the step
 actions absent; it needs no FlowCE:

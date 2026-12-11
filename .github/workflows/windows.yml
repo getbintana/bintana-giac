@@ -43,7 +43,6 @@ jobs:
             curl
             unzip
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-gdb
 
       - name: FlowCE and its Giac at the pinned commit
         run: |
@@ -107,39 +106,6 @@ jobs:
           unzip -q runtime.zip -d runtime
           ls runtime/bin/bintana.exe
 
-      - name: Where factor(x^12-1) spins
-        continue-on-error: true
-        run: |
-          # factor(x^12-1) takes 1 ms on Linux and does not end on Windows,
-          # nor stop at the watchdog's flag.  gdb attaches to it after a few
-          # seconds and the backtrace becomes an annotation.
-          unset XDG_DATA_DIRS XDG_CONFIG_DIRS
-          export GSETTINGS_SCHEMA_DIR="$(cygpath -w "$PWD/runtime/share/glib-2.0/schemas")"
-          mkdir -p windows/probe/lib
-          rm -rf windows/probe/lib/giac
-          cp -r build/lib/giac windows/probe/lib/giac
-          "$PWD/runtime/bin/bintana.exe" windows/probe factor > hang.log 2>&1 &
-          pid=$!
-          sleep 8
-          wp=$(cat /proc/$pid/winpid 2>/dev/null || true)
-          echo "msys pid $pid, windows pid $wp"
-          if [ -n "$wp" ]; then
-            for n in 1 2 3; do
-              gdb -batch -p "$wp" -ex "thread apply all bt 40" > "bt-$n.txt" 2>&1 || true
-              # the thread that is in Giac, not GLib's own
-              awk '/^Thread /{ if (blk ~ /giac::/) printf "%s", blk; blk = $0 "\n"; next }
-                   { blk = blk $0 "\n" }
-                   END { if (blk ~ /giac::/) printf "%s", blk }' "bt-$n.txt" > "giac-$n.txt"
-              frames=$(grep -E '^#[0-9]+ ' "giac-$n.txt" | grep -viE 'ntdll|kernel32|kernelbase|win32u|user32|msvcrt|ucrtbase|winpthread|libglib|libgio' \
-                       | sed -E 's/ \(.*\) at / at /; s/0x[0-9a-f]+ in //; s|[A-Za-z]:/a/[^ ]*/tree-worktree/||' | head -24 | tr '\n' ' ' | cut -c1-3500)
-              echo "::notice title=factor spins, sample $n::$frames"
-              sleep 3
-            done
-            taskkill //F //PID "$wp" || true
-          fi
-          kill "$pid" 2>/dev/null || true
-          tr -d '\r' < hang.log | tail -n 5
-
       - name: The library's tests, on Windows
         run: |
           mkdir -p tests/lib
@@ -173,13 +139,16 @@ jobs:
           # failure is a warning, until this workflow takes a later release.
           known_old_runtime=" testVerify "
           failed=""
+          passed=0
+          waiting=""
           for t in testIntegral testFactor testRefusal testImplicitDiff testAnalyze \
                    testConcurrent testDecimals testVerify testTimeout testEval; do
             rc=0
             timeout 120 "$B" test tests "GiacTest.$t" > "test-$t.log" 2>&1 || rc=$?
             if [ "$rc" = 0 ]; then
-              echo "ok    $t"
+              echo "ok    $t"; passed=$((passed + 1))
             elif [ "$BINTANA_REF" = v0.4.2 ] && [[ "$known_old_runtime" == *" $t "* ]]; then
+              waiting="$waiting $t"
               echo "::warning title=$t::fails on runtime v0.4.2 (no Regex literals): $(tr -d '\r' < "test-$t.log" | grep -m1 FAIL | cut -c1-300)"
             else
               echo "FAIL  $t (exit $rc)"; failed="$failed $t"
@@ -191,7 +160,7 @@ jobs:
             echo "::error title=tests::failed:$failed"
             exit 1
           fi
-          echo "::notice title=tests::the ten tests pass on Windows"
+          echo "::notice title=tests::$passed pass on Windows${waiting:+; waiting for a later runtime:$waiting}"
 
       - name: Logs
         if: always()
@@ -203,9 +172,6 @@ jobs:
             hostgiac.log
             plugin.log
             check.log
-            hang.log
-            bt-*.txt
-            giac-*.txt
             probe-*.log
             test-*.log
           if-no-files-found: ignore
