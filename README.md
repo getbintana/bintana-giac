@@ -1,7 +1,7 @@
 # giac-flow for Bintana
 
 Textbook step-by-step solutions for the [Bintana](https://github.com/getbintana/bintana)
-runtime: [giac-flow](https://github.com/getbintana/giac-flow) -- Giac and
+runtime: [giac-flow](https://github.com/bintana-math-paper/giac-flow) -- Giac and
 [FlowCE](https://github.com/tommyb3ll/FlowCE)'s step engine behind a C API --
 compiled as one native plugin, with a JavaScript API.
 
@@ -94,7 +94,7 @@ BINTANA_LIB_PATH=build/lib ../bintana/build/bintana example
 
 The step corpus (school and university exercises, its runner, the line and
 chain checkers) lives with the engine, in giac-flow's
-[`corpus/`](https://github.com/getbintana/giac-flow/tree/main/corpus);
+[`corpus/`](https://github.com/bintana-math-paper/giac-flow/tree/main/corpus);
 `GiacFlow.Verify` ports its line and chain checks.
 
 ## API
